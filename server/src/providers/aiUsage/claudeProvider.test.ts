@@ -1,13 +1,23 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { spawn } from 'node-pty';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createClaudeUsageProvider } from './claude.js';
+import { claudeInteractiveUsageSnapshot, createClaudeUsageProvider } from './claude.js';
 import type { UsageHistoryStore } from '../../usageHistory.js';
-vi.mock('node-pty', () => ({ spawn: () => { throw new Error('probe unavailable'); } }));
-afterEach(() => vi.unstubAllEnvs());
+vi.mock('node-pty', () => ({ spawn: vi.fn(() => { throw new Error('probe unavailable'); }) }));
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.unstubAllEnvs();
+});
 
 describe('Claude refresh', () => {
+  it('disables Chrome integration so its startup prompt cannot block the usage command', async () => {
+    await claudeInteractiveUsageSnapshot();
+
+    expect(spawn).toHaveBeenCalledWith(expect.any(String), expect.arrayContaining(['--no-chrome']), expect.any(Object));
+  });
+
   it('ignores quota examples in tool output when the live probe fails', async () => {
     const directory = await mkdtemp(path.join(os.tmpdir(), 'claude-fixture-test-'));
     try {

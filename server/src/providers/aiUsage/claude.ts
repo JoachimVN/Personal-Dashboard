@@ -33,7 +33,8 @@ function claudeProjectsDir(): string {
 // shouldn't show up as one of "your sessions" on claude.ai/code or the mobile app the way a real
 // terminal session does. `--settings` layers this on top of (never replaces) the user's own
 // settings files, so their real interactive sessions keep Remote Control exactly as configured.
-const PROBE_ARGS = ['--settings', JSON.stringify({ disableRemoteControl: true }), '--ax-screen-reader'];
+// The Chrome integration can prompt on startup before the input for /usage is available.
+const PROBE_ARGS = ['--settings', JSON.stringify({ disableRemoteControl: true }), '--ax-screen-reader', '--no-chrome'];
 
 const claudeTranscriptEntrySchema = z.object({
   type: z.literal('assistant'),

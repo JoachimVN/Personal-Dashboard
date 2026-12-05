@@ -143,14 +143,34 @@ that it's hands-off. The updater refreshes its own copy too, so a commit that ch
 script still lands by itself; only a change to the launchd agents themselves (the poll interval, say)
 needs the installer re-run.
 
-**Windows**: two options:
+**Windows**: install Node.js LTS (at least 22.5) and Git, then run from this checkout in PowerShell:
 
-- *Startup shortcut*: `Win+R` → `shell:startup` → add a shortcut with target
-  `cmd /c "cd /d C:\path\to\Personal-Dashboard && npm start"` (runs with a visible console).
-- *Task Scheduler* (headless): create a task triggered **At log on**, action `cmd`, arguments
-  `/c cd /d C:\path\to\Personal-Dashboard && npm start`, and tick "Run whether user is logged on or not".
+```powershell
+npm.cmd ci
+Copy-Item server/.env.example server/.env # fresh installs only; never overwrite saved credentials
+Copy-Item server/config.example.json server/config.json # fresh installs only
+# Fill in server/.env, including the required public Railway DATABASE_URL.
+# Set code.reposRoot.win32 in server/config.json to your actual GitHub directory.
+npm.cmd run build
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/install-windows.ps1 -StartNow
+```
 
-Run `npm run build` once first on Windows so `client/dist` exists.
+The installer registers the **Personal Dashboard** task for your Windows login, runs it hidden
+without administrator privileges, and restarts it after a failure. It uses this checkout, so keep
+its dependencies and production build current. Startup events are in `server/.data/windows-startup.log`;
+server output is in `windows-server.log` and `windows-server-error.log` in the same directory
+(server logs restart with each launch).
+Omit `-StartNow` to register the task before credentials are ready. Reinstall the task after moving
+Node or the checkout (inspect and remove the existing task first); the installer refuses to
+overwrite an existing task. Task Scheduler can start, stop, disable, or remove it.
+
+After reinstalling Windows, restore `server/.env`, `server/config.json`, and `server/.tokens/`
+from a secure backup, updating any rotated secrets. History remains in the shared database.
+If OAuth tokens were lost, run `npm.cmd run setup:gmail -w server`,
+`npm.cmd run setup:spotify -w server`, and `npm.cmd run setup:hue -w server` for the services you use.
+When another machine is still running, authorize this installation separately rather than copying
+its active rotating Spotify/Hue tokens. Sign back into the local Codex and Claude CLIs if you use
+their usage cards. Tailscale Serve configuration must also be restored on the new Windows install.
 
 ## Phone access (Tailscale Serve)
 
