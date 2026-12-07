@@ -33,6 +33,35 @@ export function ValorantOverview() {
   );
 }
 
+/** One line for the alt account under the main card. Deliberately independent of the main
+ * widget's state, and silent unless the alt has data: an unset or failing alt must never take
+ * space from (or an error banner into) the main account's card. */
+function ValorantAltStrip() {
+  const { envelope } = useWidget<ValorantData>('valorant-alt');
+  const data = envelope?.data;
+  if (!data) return null;
+  const { profile, rank } = data;
+  const lastMatch = data.recentMatches[0];
+  const lastScore = lastMatch && lastMatch.roundsWon !== undefined && lastMatch.roundsLost !== undefined
+    ? `${lastMatch.roundsWon}–${lastMatch.roundsLost}`
+    : undefined;
+  return (
+    <section className="valorant-overview-alt" aria-label="Alt account">
+      {rank.tierIconUrl && <img src={rank.tierIconUrl} alt="" aria-hidden loading="lazy" decoding="async" />}
+      <div className="valorant-overview-alt-main">
+        <p><span className="valorant-overview-alt-label">Alt</span>{profile.name}<span>#{profile.tag}</span></p>
+        <span>{rank.tierName} · {rank.rr} RR{rank.lastChange !== 0 ? ` (${rank.lastChange > 0 ? '+' : ''}${rank.lastChange})` : ''}</span>
+      </div>
+      {lastMatch && (
+        <div className="valorant-overview-alt-last" data-result={lastMatch.result}>
+          <strong>{lastScore ?? RESULT_LABELS[lastMatch.result]}</strong>
+          <span>{lastMatch.map} · {relativeTime(lastMatch.startedAt)}</span>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function ValorantOverviewContent({ data }: Readonly<{ data: ValorantData }>) {
   const overviewRef = useRef<HTMLDivElement>(null);
   const { profile, rank, peak, recentMatches, history } = data;
@@ -170,6 +199,8 @@ function ValorantOverviewContent({ data }: Readonly<{ data: ValorantData }>) {
           </ol>
         </section>
       )}
+
+      <ValorantAltStrip />
     </div>
   );
 }

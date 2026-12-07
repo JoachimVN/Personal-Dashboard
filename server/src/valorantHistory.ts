@@ -19,11 +19,13 @@ export type ValorantHistoryCache = z.infer<typeof cacheSchema>;
  * be required just to refresh the API's own archive.
  */
 export class ValorantHistoryStore {
-  constructor(private readonly database: Database) {}
+  /** `source` keeps each Riot account's cache in its own rows: 'valorant' for the main account
+   * (unchanged, so existing caches carry over), 'valorant-alt' for the alt. */
+  constructor(private readonly database: Database, private readonly source = 'valorant') {}
 
   async get(): Promise<ValorantHistoryCache | undefined> {
     const [row] = await this.database.client<{ value: unknown }[]>`
-      select value from signal_current where source = 'valorant' and metric = 'stored-match-history'
+      select value from signal_current where source = ${this.source} and metric = 'stored-match-history'
     `;
     const parsed = cacheSchema.safeParse(row?.value);
     return parsed.success ? parsed.data : undefined;
@@ -36,7 +38,7 @@ export class ValorantHistoryStore {
     };
     await this.database.client`
       insert into signal_current (source, metric, value, changed_at)
-      values ('valorant', 'stored-match-history', ${JSON.stringify(value)}::text::jsonb, now())
+      values (${this.source}, 'stored-match-history', ${JSON.stringify(value)}::text::jsonb, now())
       on conflict (source, metric) do update set value = excluded.value, changed_at = now()
     `;
     return value;
@@ -45,7 +47,7 @@ export class ValorantHistoryStore {
   /** Cross-server last-good Valorant snapshot, so a fresh dev server can degrade gracefully. */
   async getSnapshot(): Promise<{ data: ValorantData; fetchedAt: Date } | undefined> {
     const [row] = await this.database.client<{ value: unknown; changed_at: string }[]>`
-      select value, changed_at from signal_current where source = 'valorant' and metric = 'snapshot'
+      select value, changed_at from signal_current where source = ${this.source} and metric = 'snapshot'
     `;
     if (!row) return undefined;
     return { data: valorantSchema.parse(row.value), fetchedAt: new Date(row.changed_at) };
@@ -54,7 +56,7 @@ export class ValorantHistoryStore {
   async setSnapshot(data: ValorantData): Promise<void> {
     await this.database.client`
       insert into signal_current (source, metric, value, changed_at)
-      values ('valorant', 'snapshot', ${JSON.stringify(data)}::text::jsonb, now())
+      values (${this.source}, 'snapshot', ${JSON.stringify(data)}::text::jsonb, now())
       on conflict (source, metric) do update set value = excluded.value, changed_at = now()
     `;
   }

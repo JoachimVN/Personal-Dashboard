@@ -75,17 +75,25 @@ function riotOnlineCandidate(live: ValorantLiveData): Candidate | undefined {
   };
 }
 
-function lastMatchCandidate(data: ValorantData | undefined, now: number): Candidate | undefined {
-  const match = data?.recentMatches[0];
+function matchEndedAt(match: ValorantData['recentMatches'][number]): number {
+  return Date.parse(match.startedAt) + (match.durationSeconds ?? 0) * 1000;
+}
+
+/** The newest match across the main and alt accounts — whichever was played last is the news. */
+function lastMatchCandidate(data: ValorantData | undefined, alt: ValorantData | undefined, now: number): Candidate | undefined {
+  const mainMatch = data?.recentMatches[0];
+  const altMatch = alt?.recentMatches[0];
+  const onAlt = altMatch !== undefined && (mainMatch === undefined || matchEndedAt(altMatch) > matchEndedAt(mainMatch));
+  const match = onAlt ? altMatch : mainMatch;
   if (!match) return undefined;
-  const endedAt = Date.parse(match.startedAt) + (match.durationSeconds ?? 0) * 1000;
+  const endedAt = matchEndedAt(match);
   if (Number.isNaN(endedAt) || now - endedAt > LAST_MATCH_FRESH_MS) return undefined;
   const outcome = { win: 'Victory', loss: 'Defeat', draw: 'Draw' }[match.result];
   const score = match.roundsWon !== undefined && match.roundsLost !== undefined ? `${match.roundsWon}–${match.roundsLost}` : undefined;
   return {
     id: `valorant:last-match:${match.matchId}`, source: 'valorant', kind: 'valorant',
     score: match.result === 'win' ? 56 : 52, shapes: ['secondary', 'tile'],
-    kicker: 'Last Valorant match', title: joinDetail(`${outcome} on ${match.map}`, score),
+    kicker: onAlt ? 'Last Valorant match · alt' : 'Last Valorant match', title: joinDetail(`${outcome} on ${match.map}`, score),
     detail: joinDetail(match.mode, `${match.kills}/${match.deaths}/${match.assists}`, match.agentName),
     href: '#/valorant', render: {
       type: 'valorant-slot', badge: 'valorant', artUrl: valorantMapArt(match.map), iconUrl: match.agentIconUrl,
@@ -124,6 +132,8 @@ export function valorantCandidates(
   data: ValorantData | undefined,
   live: ValorantLiveData | null | undefined,
   now: number = Date.now(),
+  /** The alt account, when one is configured: its newest match can be the "last match". */
+  alt?: ValorantData,
 ): Candidate[] {
   const fresh = live && isFresh(live.observedAt, now) ? live : undefined;
   const candidate = (fresh && (
@@ -132,7 +142,7 @@ export function valorantCandidates(
     ?? menusCandidate(fresh)
     ?? riotOnlineCandidate(fresh)
   ))
-    ?? lastMatchCandidate(data, now)
+    ?? lastMatchCandidate(data, alt, now)
     ?? rankCandidate(data);
 
   return candidate ? [candidate] : [];

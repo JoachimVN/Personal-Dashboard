@@ -378,7 +378,12 @@ export function createCommandCenterProvider(
         // Both live readings ride on the activity-push provider, which re-reads them every minute
         // (see its schema) — the valorant provider's own ten-minute cycle is far too slow to say
         // what is happening right now.
-        ...valorantCandidates(widgetData<ValorantData>(envelopes, 'valorant'), activityPush?.valorantLive),
+        ...valorantCandidates(
+          widgetData<ValorantData>(envelopes, 'valorant'),
+          activityPush?.valorantLive,
+          undefined,
+          widgetData<ValorantData>(envelopes, 'valorant-alt'),
+        ),
         ...minecraftCandidates(activityPush?.minecraftLive),
         ...rocketLeague,
         ...sonarCandidates(sonarCloud, sonarMoments),

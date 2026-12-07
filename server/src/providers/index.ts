@@ -74,6 +74,7 @@ export function createProviders(
   const steamSnapshot = new SteamSnapshotStore(database);
   const steamHistory = new SteamHistoryStore(database);
   const valorantHistory = new ValorantHistoryStore(database);
+  const valorantAltHistory = new ValorantHistoryStore(database, 'valorant-alt');
   const clashOfClansState = new ClashOfClansStateStore(database);
   return {
     weather,
@@ -123,6 +124,7 @@ export function createProviders(
         createClashRoyaleProvider(env.clashRoyale),
         createClashOfClansProvider(env.clashOfClans),
         createValorantProvider(env.valorant, valorantHistory),
+        createValorantProvider(env.valorantAlt, valorantAltHistory, { id: 'valorant-alt', storedArchive: false }),
         createSonarCloudProvider(env.sonarCloud),
         createActivityPushProvider(env.dashboardPush, getClashRoyaleData, env.clashOfClans, clashOfClansState),
       ] satisfies Provider[]

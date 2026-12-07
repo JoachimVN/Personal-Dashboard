@@ -19,6 +19,15 @@ function data(overrides: Partial<ValorantData> = {}): ValorantData {
   } as ValorantData;
 }
 
+function match(id: string, map: string, minutesAgo: number): ValorantData['recentMatches'][number] {
+  return {
+    matchId: id, map, mode: 'Competitive', startedAt: new Date(NOW - minutesAgo * 60_000).toISOString(),
+    durationSeconds: 1800, result: 'loss', roundsWon: 9, roundsLost: 13, agentName: 'Sova',
+    score: 200, kills: 15, deaths: 17, assists: 6, headshots: 5, bodyshots: 20, legshots: 1,
+    damageDealt: 2500, damageReceived: 2800, isMatchMvp: false, isTeamMvp: false,
+  };
+}
+
 describe('valorantCandidates', () => {
   it('leads with the live match, carrying the round score as it stands', () => {
     const [candidate] = valorantCandidates(undefined, live({
@@ -78,5 +87,30 @@ describe('valorantCandidates', () => {
 
   it('offers nothing at all when there is no data and nothing being played', () => {
     expect(valorantCandidates(undefined, null, NOW)).toEqual([]);
+  });
+
+  it("reports the alt account's match when it was played after the main account's", () => {
+    const [candidate] = valorantCandidates(
+      data({ recentMatches: [match('main', 'Bind', 200)] }),
+      null,
+      NOW,
+      data({ recentMatches: [match('alt', 'Lotus', 60)] }),
+    );
+    expect(candidate).toMatchObject({ id: 'valorant:last-match:alt', kicker: 'Last Valorant match · alt', title: 'Defeat on Lotus · 9–13' });
+  });
+
+  it("keeps the main account's match when it is the newer one", () => {
+    const [candidate] = valorantCandidates(
+      data({ recentMatches: [match('main', 'Bind', 60)] }),
+      null,
+      NOW,
+      data({ recentMatches: [match('alt', 'Lotus', 200)] }),
+    );
+    expect(candidate).toMatchObject({ id: 'valorant:last-match:main', kicker: 'Last Valorant match' });
+  });
+
+  it('shows an alt match even when the main account has no data', () => {
+    expect(valorantCandidates(undefined, null, NOW, data({ recentMatches: [match('alt', 'Lotus', 60)] }))[0])
+      .toMatchObject({ kicker: 'Last Valorant match · alt' });
   });
 });

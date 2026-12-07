@@ -66,3 +66,18 @@ export function valorant(now: Date): ValorantData {
     },
   };
 }
+
+/** A smaller second account, so the demo shows the alt strip and the detail page's account switch. */
+export function valorantAlt(now: Date): ValorantData {
+  const rng = mulberry32(4242);
+  const matches = valorantMatchesFor(now, rng, 6, 0.2, 1.7, 'e10a2', 'alt-match');
+  const wins = matches.filter((match) => match.result === 'win').length;
+  return {
+    profile: { name: 'youralt', tag: 'EUW', region: 'eu', accountLevel: 87 },
+    rank: { tierId: 15, tierName: 'Platinum 1', tierIconUrl: valorantTierIconUrl(15), rr: 34, lastChange: -14, leaderboardRank: null },
+    peak: { tierName: 'Platinum 3', tierIconUrl: valorantTierIconUrl(17), seasonShort: 'e9a3' },
+    currentSeason: { wins, games: matches.length },
+    recentMatches: matches,
+    history: { matches, totalMatchesAvailable: matches.length, fetchedAt: iso(now, 0), currentActShort: 'e10a2' },
+  };
+}

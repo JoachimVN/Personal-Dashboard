@@ -19,7 +19,7 @@ import { roblox } from './roblox';
 import { envelope } from './shared';
 import { spotify } from './spotify';
 import { steam } from './steam';
-import { valorant } from './valorant';
+import { valorant, valorantAlt } from './valorant';
 import { weather } from './weather';
 
 export { spotifyNowPlayingAt } from './spotify';
@@ -51,6 +51,7 @@ export function buildDemoEnvelopes(now: Date): Record<string, WidgetEnvelope> {
     roblox: envelope('roblox', roblox(now), now, 60_000),
     'clash-royale': envelope('clash-royale', clashRoyale(now), now, 5 * 60_000),
     valorant: envelope('valorant', valorant(now), now, 5 * 60_000),
+    'valorant-alt': envelope('valorant-alt', valorantAlt(now), now, 5 * 60_000),
     'command-center': envelope('command-center', commandCenter(now, cal, hlth), now, 60_000),
   };
 }

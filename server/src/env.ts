@@ -21,6 +21,8 @@ export interface ServerEnv {
   clashOfClans?: { apiKey: string; playerTag: string };
   roblox?: { idOrUsername: string; robloSecurity?: string };
   valorant?: { apiKey: string; name: string; tag: string; region: string };
+  /** A second Riot account, read with the same HenrikDev key and region as the main one. */
+  valorantAlt?: { apiKey: string; name: string; tag: string; region: string };
   sonarCloud?: { token: string; orgKey: string };
   dashboardPush?: { url: string; secret: string };
 }
@@ -93,16 +95,26 @@ export function parseRoblox(): ServerEnv['roblox'] {
   return { idOrUsername, robloSecurity: process.env.ROBLOSECURITY || undefined };
 }
 
-export function parseValorant(): ServerEnv['valorant'] {
+function parseRiotAccount(variable: 'RIOT_ID' | 'ALT_RIOT_ID', label: string): ServerEnv['valorant'] {
   const apiKey = process.env.HENRIKDEV_API_KEY;
-  const riotId = process.env.RIOT_ID;
+  const riotId = process.env[variable];
   if (!apiKey || !riotId) return undefined;
-  const [name, tag] = riotId.split('#');
-  if (!name || !tag) {
-    console.warn('⚠️  RIOT_ID must be in "Name#Tag" form — Valorant disabled.');
+  const [name, tag, ...rest] = riotId.split('#');
+  if (!name || !tag || rest.length > 0) {
+    console.warn(`⚠️  ${variable} must be in "Name#Tag" form — ${label} disabled.`);
     return undefined;
   }
   return { apiKey, name, tag, region: process.env.RIOT_REGION || 'eu' };
+}
+
+export function parseValorant(): ServerEnv['valorant'] {
+  return parseRiotAccount('RIOT_ID', 'Valorant');
+}
+
+/** The alt shares the main account's HenrikDev key and region; it is independent of RIOT_ID being
+ * set, so either account can be shown on its own. */
+export function parseValorantAlt(): ServerEnv['valorantAlt'] {
+  return parseRiotAccount('ALT_RIOT_ID', 'Valorant alt account');
 }
 
 export function parseSonarCloud(): ServerEnv['sonarCloud'] {
@@ -203,6 +215,7 @@ export function loadEnv(): ServerEnv {
     clashOfClans: parseClashOfClans(),
     roblox: parseRoblox(),
     valorant: parseValorant(),
+    valorantAlt: parseValorantAlt(),
     sonarCloud: parseSonarCloud(),
     dashboardPush,
   };

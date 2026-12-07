@@ -286,16 +286,29 @@ function isHistoryFresh(history: { fetchedAt: string; sourceVersion: number; nex
     && Date.now() - Date.parse(history.fetchedAt) < STORED_HISTORY_REFRESH_MS;
 }
 
-export function createValorantProvider(auth: ValorantAuth | undefined, historyStore?: ValorantHistoryStore): Provider<ValorantData> {
+export interface ValorantProviderOptions {
+  /** Widget id; the alt account registers as 'valorant-alt'. */
+  id?: string;
+  /** Backfill HenrikDev's stored-match archive. That can spend nearly a whole minute of the shared
+   * 30-RPM key, so only the main account does it; the alt builds its history from the matches it
+   * sees on each refresh. */
+  storedArchive?: boolean;
+}
+
+export function createValorantProvider(
+  auth: ValorantAuth | undefined,
+  historyStore?: ValorantHistoryStore,
+  { id = 'valorant', storedArchive = true }: ValorantProviderOptions = {},
+): Provider<ValorantData> {
   return {
-    id: 'valorant',
+    id,
     schema: valorantSchema,
     refreshMs: 10 * 60_000,
     timeoutMs: 20_000,
     isConfigured: () => auth !== undefined,
     loadCached: () => historyStore?.getSnapshot() ?? Promise.resolve(undefined),
     async fetch(signal) {
-      if (!auth) throw new Error('valorant is not configured');
+      if (!auth) throw new Error(`${id} is not configured`);
       const { apiKey, name, tag, region } = auth;
 
       const account = await hdRequest<RawAccount>(signal, apiKey, `/valorant/v2/account/${encodeURIComponent(name)}/${encodeURIComponent(tag)}`, 'GetAccount');
@@ -320,7 +333,7 @@ export function createValorantProvider(auth: ValorantAuth | undefined, historySt
       const recentMatches = matches.map((match) => mapMatch(match, account.puuid)).filter((match): match is ValorantMatch => match !== undefined);
       let storedHistory = cachedHistory;
 
-      if (!storedHistory || !isHistoryFresh(storedHistory)) {
+      if (storedArchive && (!storedHistory || !isHistoryFresh(storedHistory))) {
         try {
           const startPage = storedHistory?.nextPage ?? 1;
           const storedMatches = await fetchStoredPages<RawStoredMatch>(
@@ -373,12 +386,14 @@ export function createValorantProvider(auth: ValorantAuth | undefined, historySt
         const stored = storedById.get(match.matchId);
         return !stored || stored.agentName === '';
       });
-      if (historyStore && storedHistory && hasUnpersistedRecentDetails) {
+      // Without the archive there is nothing else to start the local history, so the first
+      // refresh's recent matches seed it.
+      if (historyStore && (storedHistory || !storedArchive) && hasUnpersistedRecentDetails) {
         storedHistory = await historyStore.set({
           matches: historyMatches,
-          totalMatchesAvailable: Math.max(storedHistory.totalMatchesAvailable, historyMatches.length),
-          nextPage: storedHistory.nextPage,
-          sourceVersion: storedHistory.sourceVersion,
+          totalMatchesAvailable: Math.max(storedHistory?.totalMatchesAvailable ?? 0, historyMatches.length),
+          nextPage: storedHistory?.nextPage ?? 1,
+          sourceVersion: storedHistory?.sourceVersion ?? MATCH_HISTORY_CACHE_VERSION,
         });
         historyMatches = storedHistory.matches;
       }

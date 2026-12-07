@@ -196,4 +196,49 @@ describe('Valorant provider history', () => {
     expect(historyStore.set).toHaveBeenCalledWith(expect.objectContaining({ nextPage: 1 }));
     fetchMock.mockRestore();
   });
+
+  it('serves the alt account under its own id without touching the stored-match archive', async () => {
+    const historyStore = {
+      get: vi.fn().mockResolvedValue(undefined),
+      set: vi.fn().mockImplementation(async (value) => ({ ...value, fetchedAt: '2026-07-22T00:00:00.000Z' })),
+      setSnapshot: vi.fn().mockResolvedValue(undefined),
+    };
+    const requested: string[] = [];
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      requested.push(url);
+      if (url.includes('/account/')) return jsonResponse({ data: { puuid: 'player-1', region: 'eu', account_level: 12, name: 'Alt', tag: 'TWO' } });
+      if (url.includes('/valorant/v3/mmr/')) return jsonResponse({ data: {
+        current: { tier: { id: 9, name: 'Silver 1' }, rr: 10, last_change: -12, leaderboard_placement: null },
+        peak: { tier: { id: 9, name: 'Silver 1' } },
+        seasonal: [],
+      } });
+      if (url.includes('/valorant/v4/matches/')) return jsonResponse({ data: [rawMatch] });
+      throw new Error(`Stored history should not be requested for the alt: ${url}`);
+    });
+
+    const provider = createValorantProvider(
+      { apiKey: 'key', name: 'Alt', tag: 'TWO', region: 'eu' },
+      historyStore as never,
+      { id: 'valorant-alt', storedArchive: false },
+    );
+    const data = await provider.fetch(new AbortController().signal, false);
+
+    expect(provider.id).toBe('valorant-alt');
+    expect(requested).toHaveLength(3);
+    expect(requested.every((url) => url.includes('/Alt/TWO'))).toBe(true);
+    expect(data.profile).toEqual(expect.objectContaining({ name: 'Alt', tag: 'TWO' }));
+    expect(data.rank.tierName).toBe('Silver 1');
+    // The first refresh seeds the local history from the recent matches.
+    expect(historyStore.set).toHaveBeenCalledWith(expect.objectContaining({
+      matches: [expect.objectContaining({ matchId: 'match-1' })],
+      totalMatchesAvailable: 1,
+    }));
+    expect(data.history.matches).toHaveLength(1);
+    fetchMock.mockRestore();
+  });
+
+  it('is unconfigured when no alt account is set', () => {
+    expect(createValorantProvider(undefined, undefined, { id: 'valorant-alt', storedArchive: false }).isConfigured()).toBe(false);
+  });
 });
