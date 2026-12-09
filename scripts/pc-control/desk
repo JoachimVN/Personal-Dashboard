@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# desk: a persistent terminal on the Windows desktop, for use from the phone (see README.md).
+# Installed on the Pi as ~/.local/bin/desk. Wakes the desktop if it's off, then opens (or
+# reattaches to) a tmux session on the Pi that holds the SSH connection. If the phone drops
+# the connection, the session and whatever runs in it on the desktop keep going: run the same
+# command again to reattach.
+#
+#   desk                  PowerShell on the desktop
+#   desk claude [DIR]     Claude Code in DIR (default: C:\Users\Joach\GitHub)
+#   desk codex [DIR]      Codex in DIR
+#   desk ls               list open sessions
+#
+# Inside tmux: detach with Ctrl-b d. Each mode has its own session (desk-shell, desk-claude,
+# desk-codex), so you can have all three open.
+set -uo pipefail
+
+DEFAULT_DIR='C:\Users\Joach\GitHub'
+# Extra arguments for codex, e.g. DESK_CODEX_ARGS='-m gpt-6.1-sol'.
+DESK_CODEX_ARGS=${DESK_CODEX_ARGS-}
+# Codex's installer puts codex.exe behind junctions (...\OpenAI\Codex\bin -> ~\.codex\packages\
+# standalone\current -> releases\<version>). SSH sessions are elevated, and Windows refuses to let
+# elevated processes traverse junctions a non-elevated process made ("untrusted mount point").
+# So read where `current` points (reading is allowed) and start codex.exe from the real folder.
+CODEX_RESOLVE='$codexExe = Join-Path @((Get-Item "$env:USERPROFILE\.codex\packages\standalone\current" -Force).Target)[0] "bin\codex.exe"'
+PC="$HOME/.local/bin/pc"
+
+command -v tmux >/dev/null || { echo "desk: tmux is not installed (sudo apt install tmux)" >&2; exit 1; }
+
+mode=${1:-shell}; [ $# -gt 0 ] && shift
+case $mode in
+  ls) tmux ls 2>/dev/null | grep '^desk-' || echo "no desk sessions"; exit 0 ;;
+  shell|claude|codex) ;;
+  -h|--help|*) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac
+session="desk-$mode"
+
+# Inside tmux already (e.g. `desk codex` typed in the desk-claude session): tmux won't nest,
+# so switch this client to the session instead of attaching.
+go_to_session() {
+  if [ -n "${TMUX:-}" ]; then exec tmux switch-client -t "=$session"; fi
+  exec tmux attach-session -t "=$session"
+}
+
+# Reattach without touching the desktop if the session is already running.
+if tmux has-session -t "=$session" 2>/dev/null; then
+  go_to_session
+fi
+
+state=$("$PC" status | python3 -c 'import json,sys; print(json.load(sys.stdin)["state"])')
+if [ "$state" != online ]; then
+  echo "desk: desktop is $state; waking it (up to 4 min)..."
+  "$PC" wake --wait 240 >/dev/null || { echo "desk: desktop did not come online" >&2; exit 1; }
+  # sshd answers a few seconds before the profile is fully usable.
+  sleep 5
+fi
+
+dir=${1:-$DEFAULT_DIR}
+dir=${dir//\'/\'\'}   # PowerShell single-quote escaping
+case $mode in
+  shell)  remote="Set-Location -LiteralPath '$dir'; powershell.exe -NoLogo" ;;
+  claude) remote="Set-Location -LiteralPath '$dir'; claude" ;;
+  codex)  remote="Set-Location -LiteralPath '$dir'; $CODEX_RESOLVE; & \$codexExe $DESK_CODEX_ARGS" ;;
+esac
+
+# The tmux window lives on the Pi. When the remote program exits it waits for a key, so the
+# last output stays readable. %q quotes the remote command for the shell tmux starts.
+tmux new-session -d -s "$session" -x "$(tput cols 2>/dev/null || echo 80)" -y "$(tput lines 2>/dev/null || echo 24)" \
+  "ssh -t desktop $(printf '%q' "$remote"); echo; read -n1 -rp '[desk] session ended, press a key to close'"
+go_to_session

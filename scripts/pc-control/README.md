@@ -9,6 +9,15 @@ and LAN addresses can reach SSH on the desktop. Nothing is exposed publicly.
 | `windows-setup-ssh.ps1` | Windows, elevated, once | OpenSSH server, keys, firewall, Tailscale unattended |
 | `pc-control.ps1` | Windows (installed to `C:\ProgramData\pc-control\`) | Forced command for the power-only key |
 | `pc` | Pi (`~/.local/bin/pc`) | CLI: `status`, `wake`, `shutdown`, `restart`, `exec`; prints JSON |
+| `desk` | Pi (`~/.local/bin/desk`) | Persistent terminal on the desktop for the phone: `desk`, `desk claude`, `desk codex` |
+
+## From the phone
+Open connect.raspberrypi.com/devices → the Pi → **Remote shell** (Raspberry Pi Connect, no app
+or key needed), then run `desk claude`. `desk` wakes the desktop if it's off, then opens a tmux
+session **on the Pi** that holds `ssh -t desktop`. If the phone drops or the tab closes, Claude
+keeps running; run `desk claude` again to reattach. Needs `tmux` on the Pi, and `~/.tmux.conf`
+with `set -g mouse on` for touch scrolling. This works at the Windows login screen too: SSH
+doesn't need anyone logged in.
 
 ## Design
 
@@ -60,8 +69,15 @@ A real `pc restart --wait 600` took 51 s from request to back online. Before any
 ## Remote AI agents (tested 2026-12-09)
 - **Claude Code** works: `pc exec -- 'Set-Location <dir>; $null | claude -p "..." --permission-mode acceptEdits'`.
   Pipe `$null` into it, or it waits 3 s for stdin.
-- **Codex**: auth and file edits work. Its Windows sandbox can't start shell commands in an SSH
-  session (`timed out ... connecting runner pipe-in`). Unsolved.
+- **Codex** (updated to 0.175.0 on 2026-12-09, which also fixed the default model being
+  rejected): auth and file edits work. Its Windows sandbox still can't start shell commands in
+  an SSH session (`timed out ... connecting runner pipe-in`). Codex then retries **outside the
+  sandbox**, elevated: in `codex exec` it did that without asking, so prefer the interactive
+  `desk codex`.
+- **Codex install links**: since 0.175 the installer puts `codex.exe` behind junctions created
+  without elevation. Elevated SSH sessions may not traverse those ("untrusted mount point", a
+  Windows protection), so plain `codex` is not found over SSH. `desk codex` resolves the real
+  path instead (see the script). Don't "fix" it by weakening that protection.
 
 ## Undo
 Windows (elevated): `Stop-Service sshd; Set-Service sshd -StartupType Disabled;
