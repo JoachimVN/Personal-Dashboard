@@ -97,6 +97,19 @@ npm run db:import-json -w server -- /path/to/server/.data
 The importer is idempotent for the same export. Keep the JSON backups as rollback material; do not
 run two old JSON-backed dashboard versions while performing the cutover.
 
+To compare a Railway database with a Pi copy, run this once against each database:
+
+```sh
+npm run --silent db:inventory -w server
+```
+
+The command uses the dashboard's existing `DATABASE_URL`. Set `DOTENV_CONFIG_PATH` to an existing
+env file when checking a separate deployment, and clear any inherited `DATABASE_URL` first if you
+want the file to select the target. It prints JSON with table row counts and the newest recorded
+timestamp where applicable. The checks run in a read-only snapshot with bounded query time. Keep
+the inventories private. Active writers can cause differences between capture times, and equal
+counts and timestamps can still hide differences in row contents.
+
 ## Getting started
 
 ```bash
