@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# pc: control the Windows desktop from the Raspberry Pi (see README.md in this folder).
+# Installed on the Pi as ~/.local/bin/pc. Every command except exec prints one JSON object
+# on stdout, so the dashboard can call it directly; progress messages go to stderr.
+#
+#   pc status                      off / booting / online (+ uptime, user, lock state)
+#   pc wake [--wait SECS]          Wake-on-LAN, optionally wait until SSH answers
+#   pc shutdown [--wait SECS] [--dry-run]   graceful: apps with unsaved work can block it
+#   pc restart  [--wait SECS] [--dry-run]
+#   pc exec -- COMMAND...          run a PowerShell command as the Windows user (admin key)
+#
+# Exit codes: 0 ok, 1 failed, 2 usage, 3 desktop not reachable, 4 timed out waiting.
+set -uo pipefail
+
+CONFIG="${PC_CONTROL_CONFIG:-$HOME/.config/pc-control/config}"
+# shellcheck source=/dev/null
+[ -r "$CONFIG" ] && . "$CONFIG"
+DESKTOP_TS_IP=${DESKTOP_TS_IP:-100.109.109.111}
+DESKTOP_LAN_IP=${DESKTOP_LAN_IP:-10.9.94.22}
+DESKTOP_MAC=${DESKTOP_MAC:-10:7C:61:44:F5:8F}
+
+log() { echo "pc: $*" >&2; }
+
+usage() {
+  sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 2
+}
+
+# 0 if TCP port 22 accepts a connection within 2 s.
+port_open() { timeout 2 bash -c ">/dev/tcp/$1/22" 2>/dev/null; }
+
+# Prints the first address with SSH open (Tailscale first: it works from anywhere).
+reachable_addr() {
+  local addr
+  for addr in "$DESKTOP_TS_IP" "$DESKTOP_LAN_IP"; do
+    if port_open "$addr"; then echo "$addr"; return 0; fi
+  done
+  return 1
+}
+
+# Kernel neighbour state for the LAN IP after a probe: REACHABLE/STALE/DELAY mean the NIC
+# answered ARP (powered on, maybe still booting); FAILED/INCOMPLETE/empty mean it did not.
+lan_neighbour() {
+  ip neigh show "$DESKTOP_LAN_IP" 2>/dev/null | awk '{print $NF}' | head -n1
+}
+
+tailscale_peer_online() {
+  tailscale status --json 2>/dev/null | python3 -c '
+import json, sys
+ip = sys.argv[1]
+try:
+    peers = json.load(sys.stdin).get("Peer", {}).values()
+except Exception:
+    print("null"); sys.exit()
+match = [p for p in peers if ip in (p.get("TailscaleIPs") or [])]
+print("true" if match and match[0].get("Online") else "false" if match else "null")
+' "$DESKTOP_TS_IP"
+}
+
+json_bool() { if "$@"; then echo true; else echo false; fi; }
+
+# Prints the status JSON; returns 0 if online.
+status_json() {
+  local ts lan neigh state host_json='null' addr=''
+  ts=$(json_bool port_open "$DESKTOP_TS_IP")
+  lan=$(json_bool port_open "$DESKTOP_LAN_IP")
+  neigh=$(lan_neighbour)
+  if [ "$ts" = true ]; then addr=$DESKTOP_TS_IP; elif [ "$lan" = true ]; then addr=$DESKTOP_LAN_IP; fi
+
+  if [ -n "$addr" ]; then
+    state=online
+    host_json=$(timeout 15 ssh -o BatchMode=yes -o HostName="$addr" desktop-power status 2>/dev/null) || host_json='null'
+    [ -n "$host_json" ] || host_json='null'
+  elif [[ "$neigh" =~ ^(REACHABLE|STALE|DELAY|PROBE)$ ]]; then
+    state=booting   # NIC is up on the LAN but sshd is not answering yet
+  else
+    state=off
+  fi
+
+  python3 - "$state" "$ts" "$lan" "${neigh:-NONE}" "$(tailscale_peer_online)" "$host_json" <<'PY'
+import json, sys, datetime
+state, ts, lan, neigh, peer, host = sys.argv[1:]
+print(json.dumps({
+    "state": state,
+    "checkedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+    "ssh": {"tailscale": ts == "true", "lan": lan == "true"},
+    "lanNeighbour": neigh,
+    "tailscalePeerOnline": json.loads(peer),
+    "host": json.loads(host),
+}))
+PY
+  [ "$state" = online ]
+}
+
+# wait_for online|offline SECS
+wait_for() {
+  local want=$1 secs=$2 deadline=$((SECONDS + $2))
+  while [ $SECONDS -lt $deadline ]; do
+    if reachable_addr >/dev/null; then [ "$want" = online ] && return 0
+    else [ "$want" = offline ] && return 0
+    fi
+    sleep 3
+  done
+  log "still not $want after ${secs}s"
+  return 4
+}
+
+parse_wait() {
+  WAIT=0; DRY=''
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --wait) [[ ${2:-} =~ ^[0-9]+$ ]] || usage; WAIT=$2; shift 2 ;;
+      --dry-run) DRY=--dry-run; shift ;;
+      *) usage ;;
+    esac
+  done
+}
+
+cmd=${1:-}; [ $# -gt 0 ] && shift
+case $cmd in
+  status)
+    status_json
+    exit 0 ;;   # "off" is a valid answer, not a failure
+
+  wake)
+    parse_wait "$@"
+    if reachable_addr >/dev/null; then echo '{"ok":true,"action":"wake","alreadyOnline":true}'; exit 0; fi
+    wakeonlan "$DESKTOP_MAC" >/dev/null || { echo '{"ok":false,"action":"wake","error":"wakeonlan failed"}'; exit 1; }
+    log "magic packet sent to $DESKTOP_MAC"
+    if [ "$WAIT" -gt 0 ]; then
+      if wait_for online "$WAIT"; then echo '{"ok":true,"action":"wake","online":true}'
+      else echo '{"ok":false,"action":"wake","online":false,"error":"timeout"}'; exit 4; fi
+    else
+      echo '{"ok":true,"action":"wake","sent":true}'
+    fi ;;
+
+  shutdown|restart)
+    parse_wait "$@"
+    addr=$(reachable_addr) || { echo "{\"ok\":false,\"action\":\"$cmd\",\"error\":\"unreachable\"}"; exit 3; }
+    out=$(timeout 20 ssh -o BatchMode=yes -o HostName="$addr" desktop-power "$cmd" $DRY); rc=$?
+    if [ $rc -ne 0 ] || [ -n "$DRY" ] || [ "$WAIT" -eq 0 ]; then echo "$out"; exit $((rc ? 1 : 0)); fi
+    log "$cmd requested; waiting up to ${WAIT}s for the desktop to go offline"
+    if ! wait_for offline "$WAIT"; then
+      # Windows did not go down: most likely an app with unsaved work is blocking it.
+      echo "{\"ok\":false,\"action\":\"$cmd\",\"error\":\"still-online\",\"hint\":\"an app may be blocking shutdown; check the desktop\"}"
+      exit 4
+    fi
+    if [ "$cmd" = restart ]; then
+      log "offline; waiting up to ${WAIT}s for it to come back"
+      if ! wait_for online "$WAIT"; then echo '{"ok":false,"action":"restart","error":"did-not-come-back"}'; exit 4; fi
+    fi
+    echo "{\"ok\":true,\"action\":\"$cmd\"}" ;;
+
+  exec)
+    [ "${1:-}" = -- ] && shift
+    [ $# -gt 0 ] || usage
+    addr=$(reachable_addr) || { log "desktop unreachable"; exit 3; }
+    exec ssh -o BatchMode=yes -o HostName="$addr" desktop "$*" ;;
+
+  *) usage ;;
+esac
