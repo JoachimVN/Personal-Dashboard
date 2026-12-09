@@ -7,7 +7,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 // Windows, causing Vite's proxy to fail even while the server is healthy on 4822.
 const apiProxyTarget = process.env.VITE_API_PROXY_TARGET ?? 'http://127.0.0.1:4822';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     tailwindcss(),
@@ -37,6 +37,7 @@ export default defineConfig({
       },
     }),
   ],
+  build: { outDir: mode === 'demo' ? 'dist-demo' : 'dist' },
   server: {
     host: true,
     // Tailscale Serve forwards the dashboard's HTTPS hostname to this local dev server.
@@ -48,4 +49,4 @@ export default defineConfig({
       '/api': apiProxyTarget,
     },
   },
-});
+}));
