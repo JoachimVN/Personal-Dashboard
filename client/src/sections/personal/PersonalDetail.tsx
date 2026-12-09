@@ -6,6 +6,7 @@ import type {
   HueData,
   IMessageData,
   NewsData,
+  PcControlData,
   PowerData,
   TransitData,
   WidgetEnvelope,
@@ -17,6 +18,7 @@ import { HueWidget } from '../../widgets/HueWidget';
 import { IMessageWidget } from '../../widgets/IMessageWidget';
 import { NewsWidget } from '../../widgets/NewsWidget';
 import { PowerWidget } from '../../widgets/PowerWidget';
+import { PcControlWidget } from '../../widgets/PcControlWidget';
 import { TransitWidget } from '../../widgets/TransitWidget';
 import { SystemFooter } from '../../components/SystemFooter';
 import { isWidgetDisabled } from '../../components/WidgetCard';
@@ -36,6 +38,7 @@ const ITEMS: ArrangeableItem[] = [
   { id: 'hue', label: 'Lights', render: () => <HueWidget /> },
   { id: 'transit', label: 'Departures', render: () => <TransitWidget /> },
   { id: 'power', label: 'Power', render: () => <PowerWidget /> },
+  { id: 'pc-control', label: 'Desktop PC', render: () => <PcControlWidget /> },
 ];
 
 /** Excludes items the user turned off in config.json, so ArrangeableWidgetGrid never lays out an empty cell for them. */
@@ -48,6 +51,7 @@ function useEnabledItems(): ArrangeableItem[] {
   const hue = useWidget<HueData>('hue');
   const transit = useWidget<TransitData>('transit');
   const power = useWidget<PowerData>('power');
+  const pcControl = useWidget<PcControlData>('pc-control');
   const envelopeById: Record<string, WidgetEnvelope<unknown> | null> = {
     calendar: calendar.envelope,
     gmail: gmail.envelope,
@@ -57,6 +61,7 @@ function useEnabledItems(): ArrangeableItem[] {
     hue: hue.envelope,
     transit: transit.envelope,
     power: power.envelope,
+    'pc-control': pcControl.envelope,
   };
   return ITEMS.filter((item) => !isWidgetDisabled(envelopeById[item.id] ?? null));
 }

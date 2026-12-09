@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# pc-gate: forced command for the dashboard's SSH key on the Pi (see README.md in this folder).
+# Installed on the Pi as ~/.local/bin/pc-gate and set as command="..." for that key in
+# ~/.ssh/authorized_keys, so a dashboard can only ask for the PC's status or power actions,
+# never a shell or `pc exec`. The requested command arrives in $SSH_ORIGINAL_COMMAND.
+set -uo pipefail
+
+read -r -a words <<<"${SSH_ORIGINAL_COMMAND:-}"
+verb=${words[0]:-}
+rest=("${words[@]:1}")
+
+case $verb in
+  status|wake|shutdown|restart) ;;
+  *)
+    logger -t pc-gate "rejected: '${SSH_ORIGINAL_COMMAND:-}' from ${SSH_CLIENT%% *}"
+    echo '{"ok":false,"error":"not-allowed","allowed":["status","wake","shutdown","restart"]}'
+    exit 2 ;;
+esac
+
+# Only --dry-run may follow a power action (for testing); status and wake take nothing.
+case "$verb ${rest[*]:-}" in
+  "status "|"wake "|"shutdown "|"restart "|"shutdown --dry-run"|"restart --dry-run") ;;
+  *)
+    logger -t pc-gate "rejected arguments: '${SSH_ORIGINAL_COMMAND:-}' from ${SSH_CLIENT%% *}"
+    echo '{"ok":false,"error":"not-allowed"}'
+    exit 2 ;;
+esac
+
+[ "$verb" = status ] || logger -t pc-gate "$verb ${rest[*]:-} from ${SSH_CLIENT%% *}"
+exec "$HOME/.local/bin/pc" "$verb" "${rest[@]}"

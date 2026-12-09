@@ -6,6 +6,7 @@
 import type { CalendarData, HueData, HueSyncData, SpotifyData, WidgetEnvelope } from '@personal-dashboard/shared';
 import { buildDemoEnvelopes, spotifyNowPlayingAt } from './fixtures';
 import { calendar } from './fixtures/calendar';
+import { pcControl } from './fixtures/home';
 
 const LAYOUT_STORAGE_KEY = 'demo-layout';
 
@@ -58,6 +59,7 @@ const HUE_SCENE_ROUTE = /^\/api\/hue\/scenes\/([^/]+)$/;
 const HUE_GROUP_ROUTE = /^\/api\/hue\/groups\/([^/]+)$/;
 const HUE_SYNC_ROUTE = /^\/api\/hue\/sync\/([^/]+)$/;
 const LAYOUT_ITEM_ROUTE = /^\/api\/layout\/([^/]+)$/;
+const PC_ROUTE = /^\/api\/pc\/(wake|shutdown|restart)$/;
 
 type Envelopes = Record<string, WidgetEnvelope>;
 
@@ -215,6 +217,22 @@ function handleLayoutRoutes(path: string, method: string, init: RequestInit | un
   return undefined;
 }
 
+/** Desktop PC power card: there is no PC, so the fake one just switches state at once. */
+function handlePcRoute(path: string, method: string, envelopes: Envelopes): Response | undefined {
+  const match = PC_ROUTE.exec(path);
+  if (!match || method !== 'POST') return undefined;
+  const envelope = envelopes['pc-control'];
+  if (!envelope) return notFound();
+  const now = new Date();
+  const online = pcControl(now);
+  const data =
+    match[1] === 'shutdown'
+      ? { ...online, state: 'off' as const, reachableVia: { tailscale: false, lan: false }, host: null }
+      : { ...online, host: online.host && { ...online.host, bootTime: now.toISOString(), uptimeSec: 0 } };
+  envelopes['pc-control'] = { ...envelope, data, fetchedAt: now.toISOString() };
+  return jsonResponse(envelopes['pc-control']);
+}
+
 function handleWeatherRoutes(path: string, method: string): Response | undefined {
   if (path === '/api/weather/location' && method === 'POST') {
     return jsonResponse({ ok: true });
@@ -238,6 +256,7 @@ function handleApiRoute(
     handleGithubRoutes(path, method, init) ??
     handleLayoutRoutes(path, method, init) ??
     handleWeatherRoutes(path, method) ??
+    handlePcRoute(path, method, envelopes) ??
     notFound()
   );
 }
