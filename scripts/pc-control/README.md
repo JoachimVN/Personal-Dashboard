@@ -10,6 +10,24 @@ and LAN addresses can reach SSH on the desktop. Nothing is exposed publicly.
 | `pc-control.ps1` | Windows (installed to `C:\ProgramData\pc-control\`) | Forced command for the power-only key |
 | `pc` | Pi (`~/.local/bin/pc`) | CLI: `status`, `wake`, `shutdown`, `restart`, `exec`; prints JSON |
 | `desk` | Pi (`~/.local/bin/desk`) | Persistent terminal on the desktop for the phone: `desk`, `desk claude`, `desk codex` |
+| `pc-gate` | Pi (`~/.local/bin/pc-gate`) | Forced command for dashboard keys: `status`, `wake`, `shutdown`, `restart` only |
+
+## Dashboard card ("Desktop PC", Personal section)
+Provider `server/src/providers/pcControl.ts` (widget id `pc-control`) runs `pc status` every 30 s,
+or every 5 s while an action is in progress. `POST /api/pc/:action` with `{"confirm":"<action>"}`
+runs `wake` / `shutdown` / `restart`. The JSON body is required: it keeps other web pages from
+sending a plain cross-site POST to this login-less dashboard.
+
+- **Dashboard not on the Pi** (desktop, Mac): `PC_CONTROL_SSH_HOST=pi-pc` in `server/.env`, plus:
+  - an SSH key, e.g. `~/.ssh/pi_pc_control` with no passphrase, since the server runs unattended;
+  - a `pi-pc` entry in `~/.ssh/config` (HostName = the Pi's Tailscale IP, `HostKeyAlias` = an
+    already-pinned name for the Pi);
+  - on the Pi, in `authorized_keys`:
+    `from="<this machine's IPs>",restrict,command="/home/joachim/.local/bin/pc-gate" <key>`.
+- **Dashboard on the Pi**: `PC_CONTROL_COMMAND=/home/joachim/.local/bin/pc`.
+
+Without either variable, the card is disabled. A dashboard served by the desktop can't wake the
+desktop, because that page is down while the PC is off. Use the Mac's dashboard or (later) one on the Pi.
 
 ## From the phone
 Open connect.raspberrypi.com/devices → the Pi → **Remote shell** (Raspberry Pi Connect, no app

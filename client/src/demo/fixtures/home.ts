@@ -1,5 +1,24 @@
-import type { HueData, HueSyncData, PowerData, SystemData, TransitData } from '@personal-dashboard/shared';
+import type { HueData, HueSyncData, PcControlData, PowerData, SystemData, TransitData } from '@personal-dashboard/shared';
 import { hhmm, mulberry32 } from '@personal-dashboard/shared';
+
+// ── Desktop PC ───────────────────────────────────────────────────────────────────────────────
+
+export function pcControl(now: Date): PcControlData {
+  const uptimeSec = 3 * 3600 + 17 * 60;
+  return {
+    state: 'online',
+    checkedAt: now.toISOString(),
+    reachableVia: { tailscale: true, lan: true },
+    host: {
+      host: 'DESKTOP',
+      bootTime: new Date(now.getTime() - uptimeSec * 1000).toISOString(),
+      uptimeSec,
+      consoleUser: 'DESKTOP\\you',
+      locked: false,
+    },
+    pendingAction: null,
+  };
+}
 
 // ── Hue ──────────────────────────────────────────────────────────────────────────────────────
 

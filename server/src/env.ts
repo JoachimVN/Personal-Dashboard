@@ -25,6 +25,22 @@ export interface ServerEnv {
   valorantAlt?: { apiKey: string; name: string; tag: string; region: string };
   sonarCloud?: { token: string; orgKey: string };
   dashboardPush?: { url: string; secret: string };
+  /** How to reach the Raspberry Pi's `pc` CLI for the PC power card (see providers/pcControl.ts). */
+  pcControl?: { kind: 'ssh'; host: string } | { kind: 'local'; command: string };
+}
+
+/** PC_CONTROL_COMMAND (the dashboard runs on the Pi) wins over PC_CONTROL_SSH_HOST (it doesn't). */
+export function parsePcControl(): ServerEnv['pcControl'] {
+  const command = process.env.PC_CONTROL_COMMAND?.trim();
+  if (command) return { kind: 'local', command };
+  const host = process.env.PC_CONTROL_SSH_HOST?.trim();
+  if (!host) return undefined;
+  // It is passed to ssh as an argument: a leading "-" would be read as an option instead.
+  if (host.startsWith('-') || /\s/.test(host)) {
+    console.warn('⚠️  PC_CONTROL_SSH_HOST must be an SSH host or alias — PC controls disabled.');
+    return undefined;
+  }
+  return { kind: 'ssh', host };
 }
 
 /**
@@ -218,5 +234,6 @@ export function loadEnv(): ServerEnv {
     valorantAlt: parseValorantAlt(),
     sonarCloud: parseSonarCloud(),
     dashboardPush,
+    pcControl: parsePcControl(),
   };
 }

@@ -13,7 +13,7 @@ import { clashRoyale } from './clashRoyale';
 import { commandCenter } from './commandCenter';
 import { github, sonarCloud } from './github';
 import { health } from './health';
-import { hue, hueSync, power, system, transit } from './home';
+import { hue, hueSync, pcControl, power, system, transit } from './home';
 import { aiNews, gmail, imessage, news } from './personal';
 import { roblox } from './roblox';
 import { envelope } from './shared';
@@ -41,6 +41,7 @@ export function buildDemoEnvelopes(now: Date): Record<string, WidgetEnvelope> {
     'hue-sync': envelope('hue-sync', hueSync(), now, 60_000),
     transit: envelope('transit', transit(now), now, 30_000),
     power: envelope('power', power(now), now, 15 * 60_000),
+    'pc-control': envelope('pc-control', pcControl(now), now, 30_000),
     health: envelope('health', hlth, now, 5 * 60_000),
     github: envelope('github', github(now), now, 5 * 60_000),
     'sonar-cloud': envelope('sonar-cloud', sonarCloud(now), now, 15 * 60_000),

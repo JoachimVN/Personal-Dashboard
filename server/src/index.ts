@@ -2,7 +2,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { z } from 'zod';
-import type { HueData } from '@personal-dashboard/shared';
+import { PC_ACTIONS, type HueData } from '@personal-dashboard/shared';
+import { PcActionError } from './providers/pcControl.js';
 import { parseHealthIngestBody } from './healthIngest.js';
 import {
   EXTERNALLY_WRITTEN_PROVIDER_IDS,
@@ -220,6 +221,30 @@ app.post('/api/hue/sync/:roomId', async (req, res) => {
   }
   await scheduler.refresh(HUE_SYNC_PROVIDER_ID);
   res.json(scheduler.getEnvelope(HUE_SYNC_PROVIDER_ID));
+});
+
+// The body must be JSON naming the action again. Besides catching a wrong button, that keeps
+// other web pages out: a cross-site request can only send JSON after a CORS preflight, which this
+// server never approves, while an empty or form POST needs none and could otherwise shut the PC down.
+const pcActionSchema = z.object({ confirm: z.enum(PC_ACTIONS) });
+
+app.post('/api/pc/:action', async (req, res) => {
+  const action = z.enum(PC_ACTIONS).safeParse(req.params.action);
+  const body = pcActionSchema.safeParse(req.body);
+  if (!action.success || !body.success || body.data.confirm !== action.data) {
+    res.status(400).json({ error: 'invalid-pc-action' });
+    return;
+  }
+  try {
+    await providers.pcControl.act(action.data);
+  } catch (error) {
+    const code = error instanceof PcActionError ? error.code : 'action-failed';
+    console.error(`[pc-control] ${action.data} failed (${code})`);
+    res.status(code === 'unreachable' ? 409 : code === 'pc-control-unavailable' ? 503 : 502).json({ error: code });
+    return;
+  }
+  await scheduler.refresh('pc-control', true);
+  res.json(scheduler.getEnvelope('pc-control'));
 });
 
 // Ingest endpoint for an Apple Health Shortcut running on the user's phone (over Tailscale).

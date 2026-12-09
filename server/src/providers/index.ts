@@ -23,6 +23,7 @@ import { createHueSyncProvider, type HueSyncProvider } from './hueSync.js';
 import { createIMessageProvider } from './imessage.js';
 import { createNewsProvider } from './news.js';
 import { createPowerProvider, type PowerProvider } from './power.js';
+import { createPcControlProvider, type PcControlProvider } from './pcControl.js';
 import { createSpotifyProvider } from './spotify.js';
 import { createSteamProvider } from './steam.js';
 import { createClashRoyaleProvider } from './clashRoyale.js';
@@ -42,6 +43,7 @@ export interface Providers {
   hue: HueProvider;
   hueSync: HueSyncProvider;
   health: HealthStore;
+  pcControl: PcControlProvider;
 }
 
 /** Layers the user's config.json on/off switch over a provider's own credential check —
@@ -64,6 +66,7 @@ export function createProviders(
   const transit = createTransitProvider(env.weather, config.transit);
   const power = createPowerProvider(config.power.area, env.weather, env.timezone);
   const hue = createHueProvider(env.hue);
+  const pcControl = createPcControlProvider(env.pcControl);
   const health = new HealthStore(database);
   const usageHistory = new UsageHistoryStore(database, config.aiUsage.historySampleMs);
   const spotifySnapshot = new SpotifySnapshotStore(database);
@@ -83,6 +86,7 @@ export function createProviders(
     hue,
     hueSync,
     health,
+    pcControl,
     all: (
       [
         weather,
@@ -115,6 +119,7 @@ export function createProviders(
         createSystemProvider(env.timezone),
         hue,
         hueSync,
+        pcControl,
         createIMessageProvider(),
         createSteamProvider(env.steam, steamSnapshot, steamHistory, {
           maxFriends: config.steam.leaderboardMaxFriends,
