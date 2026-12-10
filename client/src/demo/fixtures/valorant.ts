@@ -67,7 +67,7 @@ export function valorant(now: Date): ValorantData {
   };
 }
 
-/** A smaller second account, so the demo shows the alt strip and the detail page's account switch. */
+/** A second account for the demo switcher in the overview and detail page. */
 export function valorantAlt(now: Date): ValorantData {
   const rng = mulberry32(4242);
   const matches = valorantMatchesFor(now, rng, 6, 0.2, 1.7, 'e10a2', 'alt-match');

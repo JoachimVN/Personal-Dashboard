@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { valorantMapArt, type ValorantData, type ValorantMatch } from '@personal-dashboard/shared';
-import { useWidget } from '../../useWidget';
+import { ValorantAccountSwitch, useValorantAccounts } from './ValorantAccountSwitch';
 import { WidgetBody, WidgetShell } from '../../components/WidgetCard';
 import { relativeTime } from '../../lib/time';
 import { publicAsset } from '../../lib/publicAsset';
@@ -278,38 +278,13 @@ function ValorantHero({ data }: Readonly<{ data: ValorantData }>) {
   );
 }
 
-type ValorantAccount = 'main' | 'alt';
-
 export function ValorantDetail() {
-  const main = useWidget<ValorantData>('valorant');
-  const alt = useWidget<ValorantData>('valorant-alt');
-  const [account, setAccount] = useState<ValorantAccount>('main');
+  const { state: { envelope, offline }, ...accountSwitch } = useValorantAccounts();
   const [selectedPeriodId, setSelectedPeriodId] = useState('two-weeks');
-  /* The switch only appears once the alt has something to show, so an unset or failing alt leaves
-     this page exactly as it was for the main account. */
-  const altAvailable = alt.envelope?.data != null;
-  const showingAlt = account === 'alt' && altAvailable;
-  const { envelope, offline } = showingAlt ? alt : main;
-  const accountName = (state: typeof main) => state.envelope?.data?.profile.name;
 
   return (
     <div>
-      {altAvailable && (
-        <div className="valorant-periods valorant-account-switch" role="tablist" aria-label="Riot account">
-          {(['main', 'alt'] as const).map((id) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={(id === 'alt') === showingAlt}
-              className={(id === 'alt') === showingAlt ? 'is-selected' : undefined}
-              onClick={() => setAccount(id)}
-            >
-              {id === 'main' ? accountName(main) ?? 'Main' : `Alt · ${accountName(alt) ?? ''}`}
-            </button>
-          ))}
-        </div>
-      )}
+      <ValorantAccountSwitch {...accountSwitch} />
       <WidgetBody envelope={envelope} offline={offline}>
         {(data) => <ValorantHero data={data} />}
       </WidgetBody>
