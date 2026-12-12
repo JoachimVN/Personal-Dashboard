@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+# pc-claude: Claude Code Remote Control on the Windows desktop, started from the Raspberry Pi
+# (see README.md in this folder). Installed on the Pi as ~/.local/bin/pc-claude. The dashboard
+# reaches it through pc-gate. Every command prints one JSON object on stdout.
+#
+#   pc-claude start [FOLDER]   wake the desktop if needed, then run `claude remote-control` in
+#                              FOLDER (a folder directly under PC_CLAUDE_ROOT; none = the root)
+#   pc-claude stop  [FOLDER]   end that Remote Control session
+#   pc-claude status           every session this Pi started, with its phase
+#
+# Each session lives in a detached tmux session on the Pi (rc-<folder>, rc-root) holding
+# `ssh -t desktop`, like desk. Once it runs, it shows up in the Claude app under the PC's name;
+# open a session there. A dropped phone or dashboard doesn't matter: the Pi holds the connection.
+#
+# Exit codes: 0 ok, 1 failed, 2 usage.
+set -uo pipefail
+
+CONFIG="${PC_CONTROL_CONFIG:-$HOME/.config/pc-control/config}"
+# shellcheck source=/dev/null
+[ -r "$CONFIG" ] && . "$CONFIG"
+PC_CLAUDE_ROOT=${PC_CLAUDE_ROOT:-'C:\Users\Joach\GitHub'}
+# Extra arguments for `claude remote-control`, e.g. PC_CLAUDE_ARGS='--permission-mode acceptEdits'.
+PC_CLAUDE_ARGS=${PC_CLAUDE_ARGS-}
+STATE_DIR=${PC_CLAUDE_STATE:-$HOME/.cache/pc-claude}
+PC="$HOME/.local/bin/pc"
+
+usage() {
+  sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 2
+}
+
+fail() { printf '{"ok":false,"error":"%s"}\n' "$1"; exit "${2:-1}"; }
+
+# A plain folder name: no separators, no "..", nothing PowerShell or the shell would read.
+valid_folder() { [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ && $1 != *..* ]]; }
+
+# key: the tmux/state name for a folder ("" = the root).
+key_for() { if [ -n "$1" ]; then echo "$1"; else echo root; fi; }
+
+set_phase() { printf '%s\n' "$2" >"$STATE_DIR/$1.phase"; }
+
+has_session() { tmux has-session -t "=rc-$1" 2>/dev/null; }
+
+command -v tmux >/dev/null || fail tmux-missing
+mkdir -p "$STATE_DIR"
+
+cmd=${1:-}; [ $# -gt 0 ] && shift
+case $cmd in
+  start)
+    folder=${1:-}
+    [ $# -le 1 ] || usage
+    [ -z "$folder" ] || valid_folder "$folder" || fail invalid-folder 2
+    key=$(key_for "$folder")
+    if has_session "$key"; then
+      printf '{"ok":true,"action":"start","folder":"%s","alreadyRunning":true}\n' "$key"
+      exit 0
+    fi
+    rm -f "$STATE_DIR/$key.screen"
+    set_phase "$key" waking
+    # The window runs `pc-claude _run`, which wakes the PC (that can take minutes), then holds
+    # the SSH session. Starting it detached lets this return at once, so the dashboard's request
+    # doesn't wait for Windows to boot.
+    tmux new-session -d -s "rc-$key" -x 200 -y 50 "$(printf '%q ' "$0" _run "$key" "$folder")" \
+      || { set_phase "$key" ended; fail tmux-failed; }
+    printf '{"ok":true,"action":"start","folder":"%s","started":true}\n' "$key" ;;
+
+  _run)
+    # Inside the tmux window. Not allowed through pc-gate.
+    key=$1; folder=${2:-}
+    if ! "$PC" wake --wait 240 >/dev/null; then
+      echo "pc-claude: the desktop did not come online"
+      tmux capture-pane -p -J -t "=rc-$key:" >"$STATE_DIR/$key.screen" 2>/dev/null
+      set_phase "$key" ended
+      exit 1
+    fi
+    set_phase "$key" starting
+    sleep 5   # sshd answers a few seconds before the profile is fully usable
+    dir=$PC_CLAUDE_ROOT
+    [ -n "$folder" ] && dir="$PC_CLAUDE_ROOT\\$folder"
+    name=${folder:-$(basename "${PC_CLAUDE_ROOT//\\//}")}
+    # Single quotes in PowerShell: double any ' (only PC_CLAUDE_ROOT could hold one).
+    dir=${dir//\'/\'\'}
+    name=${name//\'/\'\'}
+    remote="if (Test-Path -LiteralPath '$dir' -PathType Container) { Set-Location -LiteralPath '$dir'; claude remote-control --name '$name' $PC_CLAUDE_ARGS } else { Write-Output 'pc-claude: no such folder on the PC: $dir'; exit 3 }"
+    set_phase "$key" running
+    ssh -t desktop "$remote"
+    # Keep the last screen so status can still show why it ended once the window is gone.
+    tmux capture-pane -p -J -S -200 -t "=rc-$key:" >"$STATE_DIR/$key.screen" 2>/dev/null
+    [ "$(cat "$STATE_DIR/$key.phase" 2>/dev/null)" = stopping ] || set_phase "$key" ended ;;
+
+  stop)
+    folder=${1:-}
+    [ $# -le 1 ] || usage
+    [ -z "$folder" ] || valid_folder "$folder" || fail invalid-folder 2
+    key=$(key_for "$folder")
+    if has_session "$key"; then
+      set_phase "$key" stopping
+      # Ctrl-C first so Remote Control can sign the session off; kill the window if it lingers.
+      tmux send-keys -t "=rc-$key:" C-c
+      for _ in 1 2 3 4 5 6 7 8 9 10; do has_session "$key" || break; sleep 0.5; done
+      has_session "$key" && tmux kill-session -t "=rc-$key"
+    fi
+    set_phase "$key" stopped
+    printf '{"ok":true,"action":"stop","folder":"%s"}\n' "$key" ;;
+
+  status)
+    [ $# -eq 0 ] || usage
+    # Sessions still running: capture their screen now (scrollback included, for the URL).
+    for f in "$STATE_DIR"/*.phase; do
+      [ -e "$f" ] || continue
+      key=$(basename "$f" .phase)
+      if has_session "$key"; then
+        tmux capture-pane -p -J -S -2000 -t "=rc-$key:" >"$STATE_DIR/$key.live" 2>/dev/null
+        echo "$key" >>"$STATE_DIR/.alive.$$"
+      fi
+    done
+    python3 - "$STATE_DIR" "$STATE_DIR/.alive.$$" <<'PY'
+import datetime, json, os, re, sys
+state_dir, alive_file = sys.argv[1:]
+try:
+    alive = set(open(alive_file).read().split())
+    os.remove(alive_file)
+except FileNotFoundError:
+    alive = set()
+
+URL = re.compile(r"https://claude\.ai/code[^\s\"'<>)\]]*")
+
+def read(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    except FileNotFoundError:
+        return ""
+
+sessions = []
+for name in sorted(os.listdir(state_dir)):
+    if not name.endswith(".phase"):
+        continue
+    key = name[:-6]
+    path = os.path.join(state_dir, name)
+    phase = read(path).strip() or "ended"
+    if key in alive:
+        screen = read(os.path.join(state_dir, key + ".live"))
+    else:
+        screen = read(os.path.join(state_dir, key + ".screen"))
+        # The window is gone without saying so (the Pi rebooted, tmux was killed): it ended.
+        if phase in ("waking", "starting", "running", "stopping"):
+            phase = "ended"
+    if phase == "stopping":
+        phase = "running"
+    urls = URL.findall(screen)
+    lines = [l.strip() for l in screen.splitlines() if l.strip()]
+    sessions.append({
+        "folder": None if key == "root" else key,
+        "phase": phase,
+        "since": datetime.datetime.fromtimestamp(os.path.getmtime(path), datetime.timezone.utc).isoformat(timespec="seconds"),
+        "url": urls[-1] if urls and phase == "running" else None,
+        "lastLine": lines[-1][:200] if lines else None,
+    })
+print(json.dumps({"ok": True, "sessions": sessions}))
+PY
+    ;;
+
+  *) usage ;;
+esac
