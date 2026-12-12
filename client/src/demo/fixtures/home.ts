@@ -17,6 +17,18 @@ export function pcControl(now: Date): PcControlData {
       locked: false,
     },
     pendingAction: null,
+    claude: {
+      sessions: [
+        {
+          folder: 'Personal-Dashboard',
+          phase: 'running',
+          since: new Date(now.getTime() - 42 * 60_000).toISOString(),
+          url: 'https://claude.ai/code',
+          lastLine: null,
+        },
+      ],
+      folders: ['Personal-Dashboard', 'Versed', 'Portfolio'],
+    },
   };
 }
 

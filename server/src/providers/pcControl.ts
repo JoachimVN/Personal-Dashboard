@@ -1,6 +1,15 @@
 import { execFile } from 'node:child_process';
+import path from 'node:path';
 import { z } from 'zod';
-import { pcControlDataSchema, type PcAction, type PcControlData } from '@personal-dashboard/shared';
+import {
+  pcClaudeSessionSchema,
+  pcControlDataSchema,
+  type PcAction,
+  type PcClaude,
+  type PcClaudeAction,
+  type PcClaudeSession,
+  type PcControlData,
+} from '@personal-dashboard/shared';
 import type { Provider } from '../scheduler.js';
 
 /**
@@ -12,6 +21,11 @@ import type { Provider } from '../scheduler.js';
  *   is not the Pi. The key the Pi accepts for it is locked to `pc-gate` (status / wake / shutdown /
  *   restart only), so this dashboard cannot run anything else there.
  * - `PC_CONTROL_COMMAND`: the path to `pc` when the dashboard runs on the Pi itself.
+ *
+ * It can also start and stop Claude Code Remote Control on the PC (the Pi's `pc-claude`), so a
+ * session can be opened from the Claude app without touching a terminal. Through pc-gate those are
+ * the `claude-status` / `claude-start [FOLDER]` / `claude-stop [FOLDER]` verbs; locally the same
+ * verbs run the `pc-claude` next to `pc`.
  */
 
 export type PcControlTarget = { kind: 'ssh'; host: string } | { kind: 'local'; command: string };
@@ -25,7 +39,7 @@ export interface PcRunResult {
 export type PcRunner = (args: string[], signal?: AbortSignal) => Promise<PcRunResult>;
 
 export class PcActionError extends Error {
-  constructor(readonly code: 'unreachable' | 'action-failed' | 'pc-control-unavailable') {
+  constructor(readonly code: 'unreachable' | 'action-failed' | 'pc-control-unavailable' | 'invalid-folder') {
     super(code);
     this.name = 'PcActionError';
   }
@@ -39,7 +53,14 @@ const FAST_REFRESH_MS = 5_000;
 const NORMAL_REFRESH_MS = 30_000;
 
 export function commandFor(target: PcControlTarget, args: string[]): { file: string; args: string[] } {
-  if (target.kind === 'local') return { file: target.command, args };
+  if (target.kind === 'local') {
+    const [verb, ...rest] = args;
+    // pc-gate maps these onto pc-claude on the Pi; without it, call pc-claude ourselves.
+    if (verb?.startsWith('claude-')) {
+      return { file: path.join(path.dirname(target.command), 'pc-claude'), args: [verb.slice('claude-'.length), ...rest] };
+    }
+    return { file: target.command, args };
+  }
   return {
     file: 'ssh',
     // BatchMode: never prompt (no password/host-key questions in a background server).
@@ -88,6 +109,16 @@ const rawStatusSchema = z.object({
 
 const rawActionSchema = z.object({ ok: z.boolean(), error: z.string().optional() });
 
+const rawClaudeStatusSchema = z.object({ ok: z.literal(true), sessions: z.array(pcClaudeSessionSchema) });
+
+/** Only a claude.ai link is ever rendered as one: the text came off a terminal screen. */
+const CLAUDE_URL = /^https:\/\/claude\.ai\/code[^\s"'<>]*$/;
+
+/** A session is still getting going: worth polling fast to show it come up. */
+function claudeBusy(sessions: PcClaudeSession[]): boolean {
+  return sessions.some((s) => s.phase === 'waking' || s.phase === 'starting');
+}
+
 type Pending = NonNullable<PcControlData['pendingAction']>;
 
 /** Whether the PC's current state shows that the pending action happened. */
@@ -105,14 +136,43 @@ export function actionSettled(pending: Pending, status: z.infer<typeof rawStatus
 
 export interface PcControlProvider extends Provider<PcControlData> {
   act(action: PcAction): Promise<void>;
+  /** Start or stop Remote Control in `folder` (null = the repos root). */
+  claude(action: PcClaudeAction, folder: string | null): Promise<void>;
+}
+
+export interface PcControlOptions {
+  /** Folders the card offers besides the root (config.json `pcControl.claudeFolders`). */
+  claudeFolders?: string[];
+  runner?: PcRunner;
+  now?: () => Date;
 }
 
 export function createPcControlProvider(
   target: PcControlTarget | undefined,
-  runner: PcRunner | undefined = target ? createExecRunner(target) : undefined,
-  now: () => Date = () => new Date(),
+  options: PcControlOptions = {},
 ): PcControlProvider {
+  const claudeFolders = options.claudeFolders ?? [];
+  const runner = options.runner ?? (target ? createExecRunner(target) : undefined);
+  const now = options.now ?? (() => new Date());
   let pending: Pending | null = null;
+  let lastState: PcControlData['state'] | null = null;
+  let claudeStarting = false;
+
+  async function claudeStatus(signal: AbortSignal): Promise<PcClaude | null> {
+    if (!runner) return null;
+    try {
+      const { stdout } = await runner(['claude-status'], signal);
+      const sessions = rawClaudeStatusSchema
+        .parse(lastJsonLine(stdout))
+        .sessions.map((s) => ({ ...s, url: s.url && CLAUDE_URL.test(s.url) ? s.url : null }));
+      claudeStarting = claudeBusy(sessions);
+      return { sessions, folders: claudeFolders };
+    } catch {
+      // An older pc-gate without the claude verbs, or the Pi lacks pc-claude: power still works.
+      claudeStarting = false;
+      return null;
+    }
+  }
 
   function currentPending(): Pending | null {
     if (pending && now().getTime() - Date.parse(pending.requestedAt) > PENDING_EXPIRY_MS) pending = null;
@@ -127,11 +187,12 @@ export function createPcControlProvider(
     timeoutMs: 25_000,
     isConfigured: () => runner !== undefined,
     // Poll quickly while an action is under way, so the card follows the PC going down or up.
-    nextRefreshMs: () => (currentPending() ? FAST_REFRESH_MS : NORMAL_REFRESH_MS),
+    nextRefreshMs: () => (currentPending() || claudeStarting ? FAST_REFRESH_MS : NORMAL_REFRESH_MS),
     async fetch(signal) {
       if (!runner) throw new Error('pc-control is not configured');
-      const { stdout } = await runner(['status'], signal);
+      const [{ stdout }, claude] = await Promise.all([runner(['status'], signal), claudeStatus(signal)]);
       const status = rawStatusSchema.parse(lastJsonLine(stdout));
+      lastState = status.state;
       const stillPending = currentPending();
       if (stillPending && actionSettled(stillPending, status)) pending = null;
       return {
@@ -148,6 +209,7 @@ export function createPcControlProvider(
             }
           : null,
         pendingAction: currentPending(),
+        claude,
       };
     },
     async act(action) {
@@ -164,6 +226,23 @@ export function createPcControlProvider(
         throw new PcActionError(result.error === 'unreachable' ? 'unreachable' : 'action-failed');
       }
       pending = { action, requestedAt: now().toISOString() };
+    },
+    async claude(action, folder) {
+      if (!runner) throw new PcActionError('pc-control-unavailable');
+      if (folder !== null && !claudeFolders.includes(folder)) throw new PcActionError('invalid-folder');
+      const { stdout, code } = await runner(folder === null ? [`claude-${action}`] : [`claude-${action}`, folder]);
+      let result: z.infer<typeof rawActionSchema>;
+      try {
+        result = rawActionSchema.parse(lastJsonLine(stdout));
+      } catch {
+        throw new PcActionError('pc-control-unavailable');
+      }
+      if (!result.ok || code !== 0) throw new PcActionError('action-failed');
+      if (action === 'start') {
+        claudeStarting = true;
+        // The Pi wakes the PC first if it's off: show that on the power side of the card too.
+        if (lastState !== 'online' && !currentPending()) pending = { action: 'wake', requestedAt: now().toISOString() };
+      }
     },
   };
 }

@@ -29,6 +29,9 @@
       "win32": "C:\\Users\\you\\GitHub"
     }
   },
+  "pcControl": {
+    "claudeFolders": ["Personal-Dashboard", "Versed"]
+  },
   "widgets": {
     "hue": { "enabled": false }
   },

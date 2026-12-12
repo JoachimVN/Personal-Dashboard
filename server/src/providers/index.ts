@@ -66,7 +66,7 @@ export function createProviders(
   const transit = createTransitProvider(env.weather, config.transit);
   const power = createPowerProvider(config.power.area, env.weather, env.timezone);
   const hue = createHueProvider(env.hue);
-  const pcControl = createPcControlProvider(env.pcControl);
+  const pcControl = createPcControlProvider(env.pcControl, { claudeFolders: config.pcControl.claudeFolders });
   const health = new HealthStore(database);
   const usageHistory = new UsageHistoryStore(database, config.aiUsage.historySampleMs);
   const spotifySnapshot = new SpotifySnapshotStore(database);
