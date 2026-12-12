@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type {
   PcAction,
-  PcClaude,
-  PcClaudeAction,
-  PcClaudeSession,
+  PcAgent,
+  PcAgentAction,
+  PcAgents,
+  PcAgentSession,
   PcControlData,
   WidgetEnvelope,
 } from '@personal-dashboard/shared';
@@ -15,7 +16,7 @@ const CONFIRM_WINDOW_MS = 4_000;
 /** A shutdown still not done after this is most likely blocked by an app with unsaved work. */
 const BLOCKED_AFTER_MS = 3 * 60_000;
 
-/** Ended Claude sessions stay listed this long, so you can see why one stopped. */
+/** Ended agent sessions stay listed this long, so you can see why one stopped. */
 const ENDED_VISIBLE_MS = 6 * 60 * 60_000;
 
 const ERROR_TEXT: Record<string, string> = {
@@ -48,8 +49,8 @@ async function post(url: string, payload: object): Promise<string | null> {
 }
 
 const postAction = (action: PcAction) => post(`/api/pc/${action}`, { confirm: action });
-const postClaude = (action: PcClaudeAction, folder: string | null) =>
-  post(`/api/pc/claude/${action}`, { confirm: action, folder });
+const postAgent = (action: PcAgentAction, agent: PcAgent, folder: string | null) =>
+  post(`/api/pc/agent/${action}`, { confirm: action, agent, folder });
 
 export function formatUptime(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
@@ -134,8 +135,13 @@ export function folderLabel(folder: string | null): string {
   return folder ?? 'All repos';
 }
 
-/** What a Claude session row says, and its dot. */
-export function describeClaudeSession(session: PcClaudeSession, now: number): { text: string; tone: Tone } {
+export function sessionLabel(session: PcAgentSession): string {
+  if (session.agent === 'codex') return 'Codex';
+  return `Claude · ${folderLabel(session.folder)}`;
+}
+
+/** What a session row says, and its dot. */
+export function describeAgentSession(session: PcAgentSession, now: number): { text: string; tone: Tone } {
   switch (session.phase) {
     case 'waking':
       return { text: 'Waking the PC…', tone: 'busy' };
@@ -153,37 +159,39 @@ export function describeClaudeSession(session: PcClaudeSession, now: number): { 
 }
 
 /** Sessions worth a row: anything live, plus recent ends (to see why). Stopped ones go away. */
-export function visibleClaudeSessions(claude: PcClaude, now: number): PcClaudeSession[] {
-  return claude.sessions.filter(
+export function visibleAgentSessions(agents: PcAgents, now: number): PcAgentSession[] {
+  return agents.sessions.filter(
     (s) => s.phase !== 'stopped' && (s.phase !== 'ended' || now - Date.parse(s.since) < ENDED_VISIBLE_MS),
   );
 }
 
-const isLive = (s: PcClaudeSession) => s.phase === 'waking' || s.phase === 'starting' || s.phase === 'running';
+const isLive = (s: PcAgentSession) => s.phase === 'waking' || s.phase === 'starting' || s.phase === 'running';
 
-function ClaudeSection({
-  claude,
+function AgentsSection({
+  agents,
   now,
   busy,
   onRun,
 }: Readonly<{
-  claude: PcClaude;
+  agents: PcAgents;
   now: number;
   busy: boolean;
-  onRun: (action: PcClaudeAction, folder: string | null) => void;
+  onRun: (action: PcAgentAction, agent: PcAgent, folder: string | null) => void;
 }>) {
-  const options: (string | null)[] = [null, ...claude.folders];
+  const options: (string | null)[] = [null, ...agents.claudeFolders];
   const [choice, setChoice] = useState<string | null>(null);
-  const live = new Set(claude.sessions.filter(isLive).map((s) => s.folder));
-  const rows = visibleClaudeSessions(claude, now);
+  const live = agents.sessions.filter(isLive);
+  const claudeLive = live.some((s) => s.agent === 'claude' && s.folder === choice);
+  const codexLive = live.some((s) => s.agent === 'codex');
+  const rows = visibleAgentSessions(agents, now);
 
   return (
     <div className="space-y-3 border-t border-white/5 pt-4">
-      <p className="text-sm font-medium">Claude on the PC</p>
+      <p className="text-sm font-medium">Coding agents on the PC</p>
       <div className="flex gap-2">
         {options.length > 1 && (
           <select
-            aria-label="Folder"
+            aria-label="Claude folder"
             value={choice ?? ''}
             onChange={(e) => setChoice(e.target.value || null)}
             className="min-h-11 min-w-0 flex-1 rounded-xl bg-track px-3 text-sm"
@@ -196,20 +204,27 @@ function ClaudeSection({
           </select>
         )}
         <ActionButton
-          label={live.has(choice) ? 'Running' : 'Start Claude'}
-          disabled={busy || live.has(choice)}
-          onRun={() => onRun('start', choice)}
+          label={claudeLive ? 'Claude running' : 'Start Claude'}
+          disabled={busy || claudeLive}
+          onRun={() => onRun('start', 'claude', choice)}
+        />
+      </div>
+      <div className="flex">
+        <ActionButton
+          label={codexLive ? 'Codex running' : 'Start Codex'}
+          disabled={busy || codexLive}
+          onRun={() => onRun('start', 'codex', null)}
         />
       </div>
       {rows.length > 0 && (
         <ul className="space-y-2">
           {rows.map((session) => {
-            const { text, tone } = describeClaudeSession(session, now);
+            const { text, tone } = describeAgentSession(session, now);
             return (
-              <li key={session.folder ?? ''} className="flex items-center gap-3">
+              <li key={`${session.agent}:${session.folder ?? ''}`} className="flex items-center gap-3">
                 <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${TONE_DOT[tone]}`} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm">{folderLabel(session.folder)}</p>
+                  <p className="truncate text-sm">{sessionLabel(session)}</p>
                   <p className="truncate text-xs text-ink-muted">{text}</p>
                 </div>
                 {session.phase === 'running' && session.url && (
@@ -228,7 +243,7 @@ function ClaudeSection({
                     label="Stop"
                     confirmLabel="Tap to stop"
                     disabled={busy}
-                    onRun={() => onRun('stop', session.folder)}
+                    onRun={() => onRun('stop', session.agent, session.folder)}
                   />
                 )}
               </li>
@@ -237,7 +252,7 @@ function ClaudeSection({
         </ul>
       )}
       <p className="text-[11px] text-ink-faint">
-        Starts Remote Control on the PC, waking it if it's off. Pick the session in the Claude app.
+        Wakes the PC if it's off. Claude sessions show up in the Claude app, Codex in the ChatGPT app.
       </p>
     </div>
   );
@@ -266,7 +281,8 @@ export function PcControlWidget() {
     refetch();
   }
   const run = (action: PcAction) => send(() => postAction(action));
-  const runClaude = (action: PcClaudeAction, folder: string | null) => send(() => postClaude(action, folder));
+  const runAgent = (action: PcAgentAction, agent: PcAgent, folder: string | null) =>
+    send(() => postAgent(action, agent, folder));
 
   return (
     <WidgetCard title="Desktop PC" envelope={envelope} offline={offline} errorFallback={pcErrorFallback}>
@@ -298,7 +314,7 @@ export function PcControlWidget() {
               </p>
             )}
             <p className="text-[11px] text-ink-faint">Shutdown is graceful: apps with unsaved work can stop it.</p>
-            {data.claude && <ClaudeSection claude={data.claude} now={now} busy={busy} onRun={runClaude} />}
+            {data.agents && <AgentsSection agents={data.agents} now={now} busy={busy} onRun={runAgent} />}
           </div>
         );
       }}

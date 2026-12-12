@@ -17,9 +17,10 @@ export function pcControl(now: Date): PcControlData {
       locked: false,
     },
     pendingAction: null,
-    claude: {
+    agents: {
       sessions: [
         {
+          agent: 'claude',
           folder: 'Personal-Dashboard',
           phase: 'running',
           since: new Date(now.getTime() - 42 * 60_000).toISOString(),
@@ -27,7 +28,7 @@ export function pcControl(now: Date): PcControlData {
           lastLine: null,
         },
       ],
-      folders: ['Personal-Dashboard', 'Versed', 'Portfolio'],
+      claudeFolders: ['Personal-Dashboard', 'Versed', 'Portfolio'],
     },
   };
 }

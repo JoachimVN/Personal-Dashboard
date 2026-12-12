@@ -10,8 +10,8 @@ and LAN addresses can reach SSH on the desktop. Nothing is exposed publicly.
 | `pc-control.ps1` | Windows (installed to `C:\ProgramData\pc-control\`) | Forced command for the power-only key |
 | `pc` | Pi (`~/.local/bin/pc`) | CLI: `status`, `wake`, `shutdown`, `restart`, `exec`; prints JSON |
 | `desk` | Pi (`~/.local/bin/desk`) | Persistent terminal on the desktop for the phone: `desk`, `desk claude`, `desk codex` |
-| `pc-claude` | Pi (`~/.local/bin/pc-claude`) | Claude Code Remote Control on the desktop: `start [FOLDER]`, `stop [FOLDER]`, `status`; prints JSON |
-| `pc-gate` | Pi (`~/.local/bin/pc-gate`) | Forced command for dashboard keys: `status`, `wake`, `shutdown`, `restart`, `claude-status`, `claude-start`, `claude-stop` only |
+| `pc-agent` | Pi (`~/.local/bin/pc-agent`) | Claude Code / Codex remote control on the desktop: `start AGENT [FOLDER]`, `stop AGENT [FOLDER]`, `status`; prints JSON |
+| `pc-gate` | Pi (`~/.local/bin/pc-gate`) | Forced command for dashboard keys: `status`, `wake`, `shutdown`, `restart`, `agent-status`, `agent-start`, `agent-stop` only |
 
 ## Dashboard card ("Desktop PC", Personal section)
 Provider `server/src/providers/pcControl.ts` (widget id `pc-control`) runs `pc status` every 30 s,
@@ -30,42 +30,63 @@ sending a plain cross-site POST to this login-less dashboard.
 Without either variable, the card is disabled. A dashboard served by the desktop can't wake the
 desktop, because that page is down while the PC is off. Use the Mac's dashboard or (later) one on the Pi.
 
-## Claude on the PC, from the dashboard
-The card's **Claude on the PC** section starts `claude remote-control` on the desktop, waking it
-first if it's off. The session then shows up in the Claude app (Code), and you work in the app's
-normal chat UI: no terminal, no Parsec. **Open** links straight to it when Remote Control printed a
-claude.ai link; otherwise open the Claude app and pick the session named after the folder.
+## Coding agents on the PC, from the dashboard
+The card's **Coding agents on the PC** section starts Claude Code or Codex in remote-control mode
+on the desktop, waking it first if it's off. You then work in the phone app's normal UI (Claude
+app → Code for Claude, ChatGPT app → Codex), with no terminal and no Parsec. For Claude, **Open**
+links straight to the session when Remote Control printed a claude.ai link; otherwise open the
+app and pick the session named after the folder.
 
-- `pc-claude start [FOLDER]` returns at once. It opens a detached tmux session on the Pi
-  (`rc-<folder>`, `rc-root`) running `pc-claude _run`, which runs `pc wake --wait 240`, then
-  `ssh -t desktop` with `claude remote-control --name <folder>` in `PC_CLAUDE_ROOT\<FOLDER>`. So the
-  dashboard's request never waits for Windows to boot, and the Pi holds the connection.
-- `pc-claude status` lists each session with a phase (`waking`, `starting`, `running`, `ended`,
-  `stopped`), the last line on its screen (why it ended) and any claude.ai link on it.
-- `pc-claude stop` sends Ctrl-C (Remote Control signs off), then kills the window if it lingers.
-- FOLDER is a plain folder name directly under `PC_CLAUDE_ROOT` (default `C:\Users\Joach\GitHub`).
-  pc-gate, pc-claude and the dashboard each check that; the dashboard also only accepts the root
+- `pc-agent start claude [FOLDER]` / `pc-agent start codex` return at once. They open a detached
+  tmux session on the Pi (`rc-claude-<folder>`, `rc-claude-_root`, `rc-codex-_root`) running
+  `pc-agent _run`, which runs `pc wake --wait 240`, then `ssh -t desktop` with
+  `claude remote-control --name <folder>` in `PC_AGENT_ROOT\<FOLDER>`, or
+  `codex remote-control --no-daemon` in `PC_AGENT_ROOT` (Codex's app server is one per machine;
+  the project is picked in the app, so it takes no folder). The dashboard's request never waits
+  for Windows to boot, and the Pi holds the connection.
+- Codex is started from the real `codex.exe` path, like `desk codex` (see the junction note below).
+  `--no-daemon` keeps it in the foreground instead of `codex remote-control start`'s background
+  daemon, which a closing Windows SSH session would probably take down with it.
+- `pc-agent status` lists each session with its agent, a phase (`waking`, `starting`, `running`,
+  `ended`, `stopped`), the last line on its screen (why it ended, or a pairing prompt) and, for
+  Claude, any claude.ai link on it.
+- `pc-agent stop AGENT [FOLDER]` sends Ctrl-C, then kills the window if it lingers.
+- FOLDER is a plain folder name directly under `PC_AGENT_ROOT` (default `C:\Users\Joach\GitHub`).
+  pc-gate, pc-agent and the dashboard each check that; the dashboard also only accepts the root
   and the names in `server/config.json` → `pcControl.claudeFolders`.
-- Settings in `~/.config/pc-control/config`: `PC_CLAUDE_ROOT`, and `PC_CLAUDE_ARGS` for extra
-  `claude remote-control` options (e.g. `--permission-mode acceptEdits`; see `claude remote-control --help`).
-- An older pc-gate without the `claude-*` verbs just hides the section; power keeps working.
+- Settings in `~/.config/pc-control/config`: `PC_AGENT_ROOT`, plus `PC_CLAUDE_ARGS` /
+  `PC_CODEX_ARGS` for extra options (e.g. `PC_CLAUDE_ARGS='--permission-mode acceptEdits'`; see
+  `claude remote-control --help`, `codex remote-control --help`).
+- An older pc-gate without the `agent-*` verbs just hides the section; power keeps working.
 
-Setup: copy `pc-claude` and the new `pc-gate` to `~/.local/bin/` on the Pi (`chmod +x`), list
-folders in `server/config.json`, restart the dashboard. Before the first dashboard start, run
-`claude remote-control` once by hand on the PC (`desk`, then the command) so any first-run
-question (enabling Remote Control, trusting the folder) is answered: the dashboard can't answer
-prompts, and a session stuck on one shows as `running` with the question as its last line.
+Setup: copy `pc-agent` and the new `pc-gate` to `~/.local/bin/` on the Pi (`chmod +x`), list
+Claude folders in `server/config.json`, restart the dashboard. Before the first dashboard start,
+answer each agent's first-run questions by hand on the PC (`desk`, then the command): the dashboard
+can't answer prompts, and a session stuck on one shows as `running` with the question as its last
+line.
+- Claude: run `claude remote-control` once (enabling Remote Control, trusting the folder).
+- Codex: update it (`codex remote-control` exists in 0.177; check `codex remote-control --help`),
+  then pair the phone once: start it, run `codex remote-control pair` in a second `desk` shell and
+  enter the code in the ChatGPT app, or pair from the ChatGPT desktop app (Settings → Connections →
+  Control this Mac or PC).
 
 **Not tested on the real machines yet** (written 2026-12-12; the scripts were only exercised with
 a fake `pc` and `ssh`):
-- Remote Control from an SSH session at the Windows sign-in screen, with nobody logged in. It may
-  need a signed-in desktop session; if so, sign in once (or start it after signing in).
-- That Ctrl-C reaches `claude remote-control` through `ssh -t` on Windows. If not, stop falls back
-  to closing the SSH session.
-- The Open link: it depends on Remote Control printing a claude.ai/code URL.
+- Either agent's remote control from an SSH session at the Windows sign-in screen, with nobody
+  logged in. It may need a signed-in desktop session; if so, sign in once (or start it after
+  signing in).
+- Codex remote control is marked **experimental** in the CLI, and as of late 2026 there were open
+  reports of phone pairing from the CLI failing (notably on Android). The ChatGPT desktop app's
+  "Control this Mac or PC" is OpenAI's documented phone route, but it only runs once you're signed
+  in to Windows, so the dashboard can't start it.
+- Codex's Windows sandbox couldn't start shell commands over SSH in the 2026-12-09 test (see below);
+  expect the same here, with Codex retrying outside the sandbox, elevated.
+- That Ctrl-C reaches the agent through `ssh -t` on Windows. If not, stop falls back to closing
+  the SSH session.
+- Claude's Open link: it depends on Remote Control printing a claude.ai/code URL.
 - Like `desk`, these sessions run **elevated** (see the caveat below), and they are started from a
   dashboard without a login. Anyone who can reach the dashboard can start or stop a session, but
-  only you can use one: sessions belong to your Claude account.
+  only you can use one: sessions belong to your Claude / ChatGPT account.
 
 ## From the phone (terminal)
 Open connect.raspberrypi.com/devices → the Pi → **Remote shell** (Raspberry Pi Connect, no app

@@ -28,6 +28,7 @@ const ONLINE = {
 const OFF = { ...ONLINE, state: 'off', ssh: { tailscale: false, lan: false }, host: null };
 
 const RUNNING_SESSION = {
+  agent: 'claude',
   folder: 'Versed',
   phase: 'running',
   since: '2026-12-12T17:20:58+00:00',
@@ -35,18 +36,18 @@ const RUNNING_SESSION = {
   lastLine: 'https://claude.ai/code/session_abc123',
 };
 
-/** A fake `pc` behind pc-gate: answers `status` with whatever `status` holds, `claude-status`
- * with `claude` (a string = raw stdout, e.g. an old pc-gate's refusal), actions with `actionReply`. */
+/** A fake `pc` behind pc-gate: answers `status` with whatever `status` holds, `agent-status`
+ * with `agents` (a string = raw stdout, e.g. an old pc-gate's refusal), actions with `actionReply`. */
 function fakePc(initial: object, actionReply: { stdout: string; code: number } = { stdout: '{"ok":true}', code: 0 }) {
   const calls: string[][] = [];
   let status: object = initial;
-  let claude: object[] | string = [];
+  let agents: object[] | string = [];
   const runner: PcRunner = async (args) => {
     calls.push(args);
     if (args[0] === 'status') return { stdout: `${JSON.stringify(status)}\n`, code: 0 };
-    if (args[0] === 'claude-status') {
-      if (typeof claude === 'string') return { stdout: claude, code: 2 };
-      return { stdout: `${JSON.stringify({ ok: true, sessions: claude })}\n`, code: 0 };
+    if (args[0] === 'agent-status') {
+      if (typeof agents === 'string') return { stdout: agents, code: 2 };
+      return { stdout: `${JSON.stringify({ ok: true, sessions: agents })}\n`, code: 0 };
     }
     return actionReply;
   };
@@ -54,9 +55,9 @@ function fakePc(initial: object, actionReply: { stdout: string; code: number } =
     runner,
     calls,
     setStatus: (next: object) => (status = next),
-    setClaude: (next: object[] | string) => (claude = next),
+    setAgents: (next: object[] | string) => (agents = next),
     /** Calls other than the background status polls. */
-    actions: () => calls.filter((c) => c[0] !== 'status' && c[0] !== 'claude-status'),
+    actions: () => calls.filter((c) => c[0] !== 'status' && c[0] !== 'agent-status'),
   };
 }
 
@@ -81,20 +82,21 @@ describe('commandFor', () => {
     });
   });
 
-  it('sends the claude verbs through pc-gate as they are', () => {
-    expect(commandFor({ kind: 'ssh', host: 'pi-pc' }, ['claude-start', 'Versed']).args.slice(-2)).toEqual([
-      'claude-start',
+  it('sends the agent verbs through pc-gate as they are', () => {
+    expect(commandFor({ kind: 'ssh', host: 'pi-pc' }, ['agent-start', 'claude', 'Versed']).args.slice(-3)).toEqual([
+      'agent-start',
+      'claude',
       'Versed',
     ]);
   });
 
-  it('runs the pc-claude next to pc for the claude verbs on the Pi', () => {
-    expect(commandFor({ kind: 'local', command: '/home/joachim/.local/bin/pc' }, ['claude-start', 'Versed'])).toEqual({
-      file: '/home/joachim/.local/bin/pc-claude',
-      args: ['start', 'Versed'],
+  it('runs the pc-agent next to pc for the agent verbs on the Pi', () => {
+    expect(commandFor({ kind: 'local', command: '/home/joachim/.local/bin/pc' }, ['agent-start', 'codex'])).toEqual({
+      file: '/home/joachim/.local/bin/pc-agent',
+      args: ['start', 'codex'],
     });
-    expect(commandFor({ kind: 'local', command: '/home/joachim/.local/bin/pc' }, ['claude-status'])).toEqual({
-      file: '/home/joachim/.local/bin/pc-claude',
+    expect(commandFor({ kind: 'local', command: '/home/joachim/.local/bin/pc' }, ['agent-status'])).toEqual({
+      file: '/home/joachim/.local/bin/pc-agent',
       args: ['status'],
     });
   });
@@ -158,9 +160,9 @@ describe('createPcControlProvider', () => {
         locked: false,
       },
       pendingAction: null,
-      claude: { sessions: [], folders: [] },
+      agents: { sessions: [], claudeFolders: [] },
     });
-    expect(pc.calls).toEqual([['status'], ['claude-status']]);
+    expect(pc.calls).toEqual([['status'], ['agent-status']]);
   });
 
   it('keeps a shutdown pending until the PC is off, polling faster meanwhile', async () => {
@@ -199,56 +201,73 @@ describe('createPcControlProvider', () => {
   });
 });
 
-describe('Claude Remote Control', () => {
+describe('agent remote control', () => {
   const target = { kind: 'ssh', host: 'pi-pc' } as const;
 
   it('reports sessions and the configured folders', async () => {
     const pc = fakePc(ONLINE);
-    pc.setClaude([RUNNING_SESSION]);
+    const codex = { ...RUNNING_SESSION, agent: 'codex', folder: null, url: null, lastLine: 'Pairing code: 123-456' };
+    pc.setAgents([RUNNING_SESSION, codex]);
     const provider = createPcControlProvider(target, { runner: pc.runner, claudeFolders: ['Versed'] });
     const data = pcControlDataSchema.parse(await provider.fetch(signal, false));
-    expect(data.claude).toEqual({ sessions: [RUNNING_SESSION], folders: ['Versed'] });
+    expect(data.agents).toEqual({ sessions: [RUNNING_SESSION, codex], claudeFolders: ['Versed'] });
   });
 
-  it('keeps the power card working when the Pi has no claude verbs', async () => {
+  it('keeps the power card working when the Pi has no agent verbs', async () => {
     const pc = fakePc(ONLINE);
-    pc.setClaude('{"ok":false,"error":"not-allowed"}\n');
+    pc.setAgents('{"ok":false,"error":"not-allowed"}\n');
     const provider = createPcControlProvider(target, { runner: pc.runner });
     const data = await provider.fetch(signal, false);
     expect(data.state).toBe('online');
-    expect(data.claude).toBeNull();
+    expect(data.agents).toBeNull();
   });
 
   it('only passes on claude.ai links', async () => {
     const pc = fakePc(ONLINE);
-    pc.setClaude([{ ...RUNNING_SESSION, url: 'https://claude.ai.evil.example/code' }]);
+    pc.setAgents([{ ...RUNNING_SESSION, url: 'https://claude.ai.evil.example/code' }]);
     const provider = createPcControlProvider(target, { runner: pc.runner });
-    expect((await provider.fetch(signal, false)).claude?.sessions[0]?.url).toBeNull();
+    expect((await provider.fetch(signal, false)).agents?.sessions[0]?.url).toBeNull();
   });
 
-  it('starts in the root or a configured folder, and refuses any other folder', async () => {
+  it('starts Claude in the root or a configured folder, and refuses any other folder', async () => {
     const pc = fakePc(ONLINE);
     const provider = createPcControlProvider(target, { runner: pc.runner, claudeFolders: ['Versed'] });
     await provider.fetch(signal, false);
-    await provider.claude('start', null);
-    await provider.claude('start', 'Versed');
-    await provider.claude('stop', 'Versed');
-    await expect(provider.claude('start', 'agd-mods')).rejects.toEqual(new PcActionError('invalid-folder'));
-    expect(pc.actions()).toEqual([['claude-start'], ['claude-start', 'Versed'], ['claude-stop', 'Versed']]);
+    await provider.agent('start', 'claude', null);
+    await provider.agent('start', 'claude', 'Versed');
+    await provider.agent('stop', 'claude', 'Versed');
+    await expect(provider.agent('start', 'claude', 'agd-mods')).rejects.toEqual(new PcActionError('invalid-folder'));
+    expect(pc.actions()).toEqual([
+      ['agent-start', 'claude'],
+      ['agent-start', 'claude', 'Versed'],
+      ['agent-stop', 'claude', 'Versed'],
+    ]);
+  });
+
+  it('starts Codex without a folder only', async () => {
+    const pc = fakePc(ONLINE);
+    const provider = createPcControlProvider(target, { runner: pc.runner, claudeFolders: ['Versed'] });
+    await provider.agent('start', 'codex', null);
+    await provider.agent('stop', 'codex', null);
+    await expect(provider.agent('start', 'codex', 'Versed')).rejects.toEqual(new PcActionError('invalid-folder'));
+    expect(pc.actions()).toEqual([
+      ['agent-start', 'codex'],
+      ['agent-stop', 'codex'],
+    ]);
   });
 
   it('shows a wake while starting on a PC that is off, and polls fast until the session is up', async () => {
     const pc = fakePc(OFF);
     const provider = createPcControlProvider(target, { runner: pc.runner });
     await provider.fetch(signal, false);
-    await provider.claude('start', null);
+    await provider.agent('start', 'claude', null);
     expect(provider.nextRefreshMs?.(undefined)).toBe(5_000);
 
-    pc.setClaude([{ ...RUNNING_SESSION, folder: null, phase: 'waking', url: null }]);
+    pc.setAgents([{ ...RUNNING_SESSION, folder: null, phase: 'waking', url: null }]);
     expect((await provider.fetch(signal, false)).pendingAction?.action).toBe('wake');
 
     pc.setStatus(ONLINE);
-    pc.setClaude([{ ...RUNNING_SESSION, folder: null }]);
+    pc.setAgents([{ ...RUNNING_SESSION, folder: null }]);
     expect((await provider.fetch(signal, false)).pendingAction).toBeNull();
     expect(provider.nextRefreshMs?.(undefined)).toBe(30_000);
   });
@@ -257,14 +276,14 @@ describe('Claude Remote Control', () => {
     const pc = fakePc(ONLINE);
     const provider = createPcControlProvider(target, { runner: pc.runner });
     await provider.fetch(signal, false);
-    await provider.claude('start', null);
+    await provider.agent('start', 'codex', null);
     expect((await provider.fetch(signal, false)).pendingAction).toBeNull();
   });
 
   it('reports a refused start as failed', async () => {
     const pc = fakePc(ONLINE, { stdout: '{"ok":false,"error":"tmux-missing"}\n', code: 1 });
     const provider = createPcControlProvider(target, { runner: pc.runner });
-    await expect(provider.claude('start', null)).rejects.toEqual(new PcActionError('action-failed'));
+    await expect(provider.agent('start', 'claude', null)).rejects.toEqual(new PcActionError('action-failed'));
   });
 });
 

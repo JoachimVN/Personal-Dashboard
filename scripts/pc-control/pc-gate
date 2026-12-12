@@ -2,7 +2,7 @@
 # pc-gate: forced command for the dashboard's SSH key on the Pi (see README.md in this folder).
 # Installed on the Pi as ~/.local/bin/pc-gate and set as command="..." for that key in
 # ~/.ssh/authorized_keys, so a dashboard can only ask for the PC's status, power actions and
-# starting/stopping Claude Code Remote Control, never a shell or `pc exec`. The requested
+# starting/stopping Claude Code / Codex remote control, never a shell or `pc exec`. The requested
 # command arrives in $SSH_ORIGINAL_COMMAND.
 set -uo pipefail
 
@@ -12,7 +12,7 @@ rest=("${words[@]:1}")
 
 reject() {
   logger -t pc-gate "rejected: '${SSH_ORIGINAL_COMMAND:-}' from ${SSH_CLIENT%% *}"
-  echo '{"ok":false,"error":"not-allowed","allowed":["status","wake","shutdown","restart","claude-status","claude-start","claude-stop"]}'
+  echo '{"ok":false,"error":"not-allowed","allowed":["status","wake","shutdown","restart","agent-status","agent-start","agent-stop"]}'
   exit 2
 }
 
@@ -26,18 +26,19 @@ case $verb in
     [ "$verb" = status ] || logger -t pc-gate "$verb ${rest[*]:-} from ${SSH_CLIENT%% *}"
     exec "$HOME/.local/bin/pc" "$verb" "${rest[@]}" ;;
 
-  claude-status)
+  agent-status)
     [ ${#rest[@]} -eq 0 ] || reject
-    exec "$HOME/.local/bin/pc-claude" status ;;
+    exec "$HOME/.local/bin/pc-agent" status ;;
 
-  claude-start|claude-stop)
-    # At most one plain folder name; pc-claude checks it again.
-    [ ${#rest[@]} -le 1 ] || reject
-    if [ ${#rest[@]} -eq 1 ]; then
-      [[ ${rest[0]} =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ && ${rest[0]} != *..* ]] || reject
+  agent-start|agent-stop)
+    # An agent, then at most one plain folder name; pc-agent checks both again.
+    [ ${#rest[@]} -ge 1 ] && [ ${#rest[@]} -le 2 ] || reject
+    case ${rest[0]} in claude|codex) ;; *) reject ;; esac
+    if [ ${#rest[@]} -eq 2 ]; then
+      [[ ${rest[1]} =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ && ${rest[1]} != *..* ]] || reject
     fi
-    logger -t pc-gate "$verb ${rest[*]:-} from ${SSH_CLIENT%% *}"
-    exec "$HOME/.local/bin/pc-claude" "${verb#claude-}" "${rest[@]}" ;;
+    logger -t pc-gate "$verb ${rest[*]} from ${SSH_CLIENT%% *}"
+    exec "$HOME/.local/bin/pc-agent" "${verb#agent-}" "${rest[@]}" ;;
 
   *) reject ;;
 esac

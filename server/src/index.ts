@@ -2,7 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { z } from 'zod';
-import { PC_ACTIONS, PC_CLAUDE_ACTIONS, type HueData } from '@personal-dashboard/shared';
+import { PC_ACTIONS, PC_AGENT_ACTIONS, PC_AGENTS, type HueData } from '@personal-dashboard/shared';
 import { PcActionError } from './providers/pcControl.js';
 import { parseHealthIngestBody } from './healthIngest.js';
 import {
@@ -247,26 +247,28 @@ app.post('/api/pc/:action', async (req, res) => {
   res.json(scheduler.getEnvelope('pc-control'));
 });
 
-// Claude Code Remote Control on the PC (the Pi wakes it first if needed). Same JSON-body rule as
-// the power actions. `folder` is null for the repos root, otherwise one of config.json's
-// `pcControl.claudeFolders`; the provider refuses anything else.
-const pcClaudeSchema = z.object({
-  confirm: z.enum(PC_CLAUDE_ACTIONS),
+// Claude Code / Codex remote control on the PC (the Pi wakes it first if needed). Same JSON-body
+// rule as the power actions. `folder` is null for the repos root, otherwise (Claude only) one of
+// config.json's `pcControl.claudeFolders`; the provider refuses anything else.
+const pcAgentSchema = z.object({
+  confirm: z.enum(PC_AGENT_ACTIONS),
+  agent: z.enum(PC_AGENTS),
   folder: z.string().nullable().default(null),
 });
 
-app.post('/api/pc/claude/:action', async (req, res) => {
-  const action = z.enum(PC_CLAUDE_ACTIONS).safeParse(req.params.action);
-  const body = pcClaudeSchema.safeParse(req.body);
+app.post('/api/pc/agent/:action', async (req, res) => {
+  const action = z.enum(PC_AGENT_ACTIONS).safeParse(req.params.action);
+  const body = pcAgentSchema.safeParse(req.body);
   if (!action.success || !body.success || body.data.confirm !== action.data) {
     res.status(400).json({ error: 'invalid-pc-action' });
     return;
   }
+  const { agent, folder } = body.data;
   try {
-    await providers.pcControl.claude(action.data, body.data.folder);
+    await providers.pcControl.agent(action.data, agent, folder);
   } catch (error) {
     const code = error instanceof PcActionError ? error.code : 'action-failed';
-    console.error(`[pc-control] claude ${action.data} failed (${code})`);
+    console.error(`[pc-control] ${agent} ${action.data} failed (${code})`);
     const status = code === 'invalid-folder' ? 400 : code === 'pc-control-unavailable' ? 503 : 502;
     res.status(status).json({ error: code });
     return;
