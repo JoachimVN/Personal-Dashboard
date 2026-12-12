@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { POWER_AREAS } from '@personal-dashboard/shared';
+import { PC_CLAUDE_FOLDER_PATTERN, POWER_AREAS } from '@personal-dashboard/shared';
 import { z } from 'zod';
 import { DERIVED_PROVIDER_IDS } from './providerHistory.js';
 
@@ -173,6 +173,23 @@ const configSchema = z.object({
       reposRoot: z.object({ darwin: z.string().optional(), win32: z.string().optional() }).default({}),
     })
     .default({ reposRoot: {} }),
+  pcControl: z
+    .object({
+      /** Folders directly under the PC's repos root (e.g. "Versed") the Desktop PC card offers for
+       * Claude Code Remote Control, besides the root itself. A name that isn't a plain folder name
+       * is dropped with a warning rather than failing the whole config. */
+      claudeFolders: z
+        .array(z.string())
+        .default([])
+        .transform((folders) =>
+          folders.filter((folder) => {
+            if (PC_CLAUDE_FOLDER_PATTERN.test(folder)) return true;
+            console.warn(`⚠️  pcControl.claudeFolders: ignoring "${folder}" (not a plain folder name).`);
+            return false;
+          }),
+        ),
+    })
+    .default({ claudeFolders: [] }),
   /** Per-widget on/off switch, keyed by provider id (e.g. "hue"). Absent id or `enabled: true` = on. Explicit `enabled: false` hides the widget entirely, distinct from "not configured". */
   widgets: z.record(z.string(), z.object({ enabled: z.boolean() })).default({}),
   history: z

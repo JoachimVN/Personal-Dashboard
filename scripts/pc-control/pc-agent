@@ -1,0 +1,187 @@
+#!/usr/bin/env bash
+# pc-agent: Claude Code / Codex remote control on the Windows desktop, started from the Raspberry
+# Pi (see README.md in this folder). Installed on the Pi as ~/.local/bin/pc-agent. The dashboard
+# reaches it through pc-gate. Every command prints one JSON object on stdout.
+#
+#   pc-agent start claude [FOLDER]   wake the desktop if needed, then run `claude remote-control`
+#                                    in FOLDER (directly under PC_AGENT_ROOT; none = the root)
+#   pc-agent start codex             same for `codex remote-control --no-daemon` (experimental in
+#                                    Codex; one per PC, in the root)
+#   pc-agent stop AGENT [FOLDER]     end that session
+#   pc-agent status                  every session this Pi started, with its phase
+#
+# Each session lives in a detached tmux session on the Pi (rc-claude-<folder>, rc-codex-_root)
+# holding `ssh -t desktop`, like desk. Once it runs, it shows up in the Claude / ChatGPT app.
+# A dropped phone or dashboard doesn't matter: the Pi holds the connection.
+#
+# Exit codes: 0 ok, 1 failed, 2 usage.
+set -uo pipefail
+
+CONFIG="${PC_CONTROL_CONFIG:-$HOME/.config/pc-control/config}"
+# shellcheck source=/dev/null
+[ -r "$CONFIG" ] && . "$CONFIG"
+PC_AGENT_ROOT=${PC_AGENT_ROOT:-'C:\Users\Joach\GitHub'}
+# Extra arguments, e.g. PC_CLAUDE_ARGS='--permission-mode acceptEdits'.
+PC_CLAUDE_ARGS=${PC_CLAUDE_ARGS-}
+PC_CODEX_ARGS=${PC_CODEX_ARGS-}
+STATE_DIR=${PC_AGENT_STATE:-$HOME/.cache/pc-agent}
+PC="$HOME/.local/bin/pc"
+# Same as desk: SSH sessions are elevated and may not traverse the junctions Codex's installer
+# makes, so start codex.exe from the folder `current` really points to.
+CODEX_RESOLVE='$codexExe = Join-Path @((Get-Item "$env:USERPROFILE\.codex\packages\standalone\current" -Force).Target)[0] "bin\codex.exe"'
+
+usage() {
+  sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 2
+}
+
+fail() { printf '{"ok":false,"error":"%s"}\n' "$1"; exit "${2:-1}"; }
+
+# A plain folder name: no separators, no "..", nothing PowerShell or the shell would read.
+valid_folder() { [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ && $1 != *..* ]]; }
+
+# key: the tmux/state name for an agent and folder ("" = the root): claude-Versed, codex-_root.
+key_for() { if [ -n "$2" ]; then echo "$1-$2"; else echo "$1-_root"; fi; }
+
+# Sets agent and folder from "AGENT [FOLDER]", or fails.
+parse_target() {
+  agent=${1:-}; folder=${2:-}
+  [ $# -le 2 ] || usage
+  case $agent in
+    claude) ;;
+    # Codex's app server is one per machine; the project is picked in the app.
+    codex) [ -z "$folder" ] || fail codex-takes-no-folder 2 ;;
+    *) fail unknown-agent 2 ;;
+  esac
+  [ -z "$folder" ] || valid_folder "$folder" || fail invalid-folder 2
+  key=$(key_for "$agent" "$folder")
+}
+
+set_phase() { printf '%s\n' "$2" >"$STATE_DIR/$1.phase"; }
+
+has_session() { tmux has-session -t "=rc-$1" 2>/dev/null; }
+
+command -v tmux >/dev/null || fail tmux-missing
+mkdir -p "$STATE_DIR"
+
+cmd=${1:-}; [ $# -gt 0 ] && shift
+case $cmd in
+  start)
+    parse_target "$@"
+    if has_session "$key"; then
+      printf '{"ok":true,"action":"start","session":"%s","alreadyRunning":true}\n' "$key"
+      exit 0
+    fi
+    rm -f "$STATE_DIR/$key.screen"
+    set_phase "$key" waking
+    # The window runs `pc-agent _run`, which wakes the PC (that can take minutes), then holds
+    # the SSH session. Starting it detached lets this return at once, so the dashboard's request
+    # doesn't wait for Windows to boot.
+    tmux new-session -d -s "rc-$key" -x 200 -y 50 "$(printf '%q ' "$0" _run "$key" "$agent" "$folder")" \
+      || { set_phase "$key" ended; fail tmux-failed; }
+    printf '{"ok":true,"action":"start","session":"%s","started":true}\n' "$key" ;;
+
+  _run)
+    # Inside the tmux window. Not allowed through pc-gate.
+    key=$1; agent=$2; folder=${3:-}
+    if ! "$PC" wake --wait 240 >/dev/null; then
+      echo "pc-agent: the desktop did not come online"
+      tmux capture-pane -p -J -t "=rc-$key:" >"$STATE_DIR/$key.screen" 2>/dev/null
+      set_phase "$key" ended
+      exit 1
+    fi
+    set_phase "$key" starting
+    sleep 5   # sshd answers a few seconds before the profile is fully usable
+    dir=$PC_AGENT_ROOT
+    [ -n "$folder" ] && dir="$PC_AGENT_ROOT\\$folder"
+    name=${folder:-$(basename "${PC_AGENT_ROOT//\\//}")}
+    # Single quotes in PowerShell: double any ' (only PC_AGENT_ROOT could hold one).
+    dir=${dir//\'/\'\'}
+    name=${name//\'/\'\'}
+    case $agent in
+      claude) launch="claude remote-control --name '$name' $PC_CLAUDE_ARGS" ;;
+      codex)  launch="$CODEX_RESOLVE; & \$codexExe remote-control --no-daemon $PC_CODEX_ARGS" ;;
+    esac
+    remote="if (Test-Path -LiteralPath '$dir' -PathType Container) { Set-Location -LiteralPath '$dir'; $launch } else { Write-Output 'pc-agent: no such folder on the PC: $dir'; exit 3 }"
+    set_phase "$key" running
+    ssh -t desktop "$remote"
+    # Keep the last screen so status can still show why it ended once the window is gone.
+    tmux capture-pane -p -J -S -200 -t "=rc-$key:" >"$STATE_DIR/$key.screen" 2>/dev/null
+    [ "$(cat "$STATE_DIR/$key.phase" 2>/dev/null)" = stopping ] || set_phase "$key" ended ;;
+
+  stop)
+    parse_target "$@"
+    if has_session "$key"; then
+      set_phase "$key" stopping
+      # Ctrl-C first so remote control can sign the session off; kill the window if it lingers.
+      tmux send-keys -t "=rc-$key:" C-c
+      for _ in 1 2 3 4 5 6 7 8 9 10; do has_session "$key" || break; sleep 0.5; done
+      has_session "$key" && tmux kill-session -t "=rc-$key"
+    fi
+    set_phase "$key" stopped
+    printf '{"ok":true,"action":"stop","session":"%s"}\n' "$key" ;;
+
+  status)
+    [ $# -eq 0 ] || usage
+    # Sessions still running: capture their screen now (scrollback included, for the URL).
+    for f in "$STATE_DIR"/*.phase; do
+      [ -e "$f" ] || continue
+      key=$(basename "$f" .phase)
+      if has_session "$key"; then
+        tmux capture-pane -p -J -S -2000 -t "=rc-$key:" >"$STATE_DIR/$key.live" 2>/dev/null
+        echo "$key" >>"$STATE_DIR/.alive.$$"
+      fi
+    done
+    python3 - "$STATE_DIR" "$STATE_DIR/.alive.$$" <<'PY'
+import datetime, json, os, re, sys
+state_dir, alive_file = sys.argv[1:]
+try:
+    alive = set(open(alive_file).read().split())
+    os.remove(alive_file)
+except FileNotFoundError:
+    alive = set()
+
+URL = re.compile(r"https://claude\.ai/code[^\s\"'<>)\]]*")
+
+def read(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    except FileNotFoundError:
+        return ""
+
+sessions = []
+for name in sorted(os.listdir(state_dir)):
+    if not name.endswith(".phase"):
+        continue
+    key = name[:-6]
+    agent, _, folder = key.partition("-")
+    if agent not in ("claude", "codex"):
+        continue
+    path = os.path.join(state_dir, name)
+    phase = read(path).strip() or "ended"
+    if key in alive:
+        screen = read(os.path.join(state_dir, key + ".live"))
+    else:
+        screen = read(os.path.join(state_dir, key + ".screen"))
+        # The window is gone without saying so (the Pi rebooted, tmux was killed): it ended.
+        if phase in ("waking", "starting", "running", "stopping"):
+            phase = "ended"
+    if phase == "stopping":
+        phase = "running"
+    urls = URL.findall(screen)
+    lines = [l.strip() for l in screen.splitlines() if l.strip()]
+    sessions.append({
+        "agent": agent,
+        "folder": None if folder == "_root" else folder,
+        "phase": phase,
+        "since": datetime.datetime.fromtimestamp(os.path.getmtime(path), datetime.timezone.utc).isoformat(timespec="seconds"),
+        "url": urls[-1] if urls and phase == "running" and agent == "claude" else None,
+        "lastLine": lines[-1][:200] if lines else None,
+    })
+print(json.dumps({"ok": True, "sessions": sessions}))
+PY
+    ;;
+
+  *) usage ;;
+esac

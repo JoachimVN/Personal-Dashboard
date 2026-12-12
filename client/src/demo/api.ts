@@ -3,7 +3,7 @@
 // makes has to be answered locally instead. A single window.fetch wrapper is the smallest way to
 // do that: every widget, button and drag interaction keeps calling the same real endpoints it
 // always does, completely unaware it's talking to fixtures instead of a server.
-import type { CalendarData, HueData, HueSyncData, SpotifyData, WidgetEnvelope } from '@personal-dashboard/shared';
+import type { CalendarData, HueData, HueSyncData, PcAgent, PcControlData, SpotifyData, WidgetEnvelope } from '@personal-dashboard/shared';
 import { buildDemoEnvelopes, spotifyNowPlayingAt } from './fixtures';
 import { calendar } from './fixtures/calendar';
 import { pcControl } from './fixtures/home';
@@ -60,6 +60,7 @@ const HUE_GROUP_ROUTE = /^\/api\/hue\/groups\/([^/]+)$/;
 const HUE_SYNC_ROUTE = /^\/api\/hue\/sync\/([^/]+)$/;
 const LAYOUT_ITEM_ROUTE = /^\/api\/layout\/([^/]+)$/;
 const PC_ROUTE = /^\/api\/pc\/(wake|shutdown|restart)$/;
+const PC_AGENT_ROUTE = /^\/api\/pc\/agent\/(start|stop)$/;
 
 type Envelopes = Record<string, WidgetEnvelope>;
 
@@ -233,6 +234,34 @@ function handlePcRoute(path: string, method: string, envelopes: Envelopes): Resp
   return jsonResponse(envelopes['pc-control']);
 }
 
+/** Coding agents on the PC: a started session is "running" at once, a stopped one disappears. */
+function handlePcAgentRoute(path: string, method: string, init: RequestInit | undefined, envelopes: Envelopes): Response | undefined {
+  const match = PC_AGENT_ROUTE.exec(path);
+  if (!match || method !== 'POST') return undefined;
+  const envelope = envelopes['pc-control'] as WidgetEnvelope<PcControlData> | undefined;
+  if (!envelope?.data?.agents) return notFound();
+  let agent: PcAgent;
+  let folder: string | null;
+  try {
+    const body = JSON.parse(String(init?.body ?? '{}')) as { agent?: PcAgent; folder?: string | null };
+    agent = body.agent === 'codex' ? 'codex' : 'claude';
+    folder = agent === 'codex' ? null : (body.folder ?? null);
+  } catch {
+    return jsonResponse({ error: 'invalid-pc-action' }, 400);
+  }
+  const now = new Date().toISOString();
+  const others = envelope.data.agents.sessions.filter((s) => s.agent !== agent || s.folder !== folder);
+  const url = agent === 'claude' ? 'https://claude.ai/code' : null;
+  const sessions =
+    match[1] === 'start' ? [...others, { agent, folder, phase: 'running' as const, since: now, url, lastLine: null }] : others;
+  envelopes['pc-control'] = {
+    ...envelope,
+    data: { ...envelope.data, agents: { ...envelope.data.agents, sessions } },
+    fetchedAt: now,
+  };
+  return jsonResponse(envelopes['pc-control']);
+}
+
 function handleWeatherRoutes(path: string, method: string): Response | undefined {
   if (path === '/api/weather/location' && method === 'POST') {
     return jsonResponse({ ok: true });
@@ -257,6 +286,7 @@ function handleApiRoute(
     handleLayoutRoutes(path, method, init) ??
     handleWeatherRoutes(path, method) ??
     handlePcRoute(path, method, envelopes) ??
+    handlePcAgentRoute(path, method, init, envelopes) ??
     notFound()
   );
 }
