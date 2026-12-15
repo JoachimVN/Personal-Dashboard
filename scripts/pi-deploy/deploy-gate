@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""deploy-gate: forced command for the desktop's deploy key on the Pi (see README.md here).
+
+Installed as ~/.local/bin/deploy-gate and set as command="..." for that key in
+~/.ssh/authorized_keys, so the key can only install a private Games app bundle, roll it back
+or report status: never a shell. The request arrives in $SSH_ORIGINAL_COMMAND:
+
+    deploy <app> <commit>   zip bundle on stdin; installed, restarted, health-checked
+    rollback <app>          swap back to the previous install
+    status                  what is installed, and whether each service runs
+
+A deploy unpacks into a staging folder next to the app, keeps the app's .local/ (state the
+app writes itself), swaps folders, restarts the user service and checks that it answers on
+its port. If it does not, the previous install is put back and restarted.
+"""
+import json
+import os
+import re
+import shutil
+import socket
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path, PurePosixPath
+
+ROOT = Path.home() / 'apps/private-games'
+APPS = {
+    'palworld': {'service': 'games-palworld.service', 'port': 18770, 'keep': ['.local']},
+}
+MAX_BUNDLE = 256 * 1024 * 1024      # compressed, read from stdin
+MAX_FILES = 512 * 1024 * 1024       # unpacked
+HEALTH_SECONDS = 25
+
+
+def say(**fields):
+    print(json.dumps(fields), flush=True)
+
+
+def log(message):
+    subprocess.run(['logger', '-t', 'deploy-gate', message], check=False)
+
+
+def refuse(error, code=2):
+    log(f"rejected: '{os.environ.get('SSH_ORIGINAL_COMMAND', '')}' ({error})")
+    say(ok=False, error=error)
+    sys.exit(code)
+
+
+def systemctl(*args):
+    env = dict(os.environ)
+    env.setdefault('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')   # a forced command has no login session
+    return subprocess.run(['systemctl', '--user', *args], env=env, capture_output=True, text=True, check=False)
+
+
+def healthy(app):
+    deadline = time.time() + HEALTH_SECONDS
+    while time.time() < deadline:
+        if systemctl('is-active', '--quiet', app['service']).returncode == 0:
+            try:
+                with socket.create_connection(('127.0.0.1', app['port']), timeout=1):
+                    return True
+            except OSError:
+                pass
+        time.sleep(1)
+    return False
+
+
+def spool_stdin(scratch):
+    bundle = Path(scratch) / 'bundle.zip'
+    size = 0
+    with bundle.open('wb') as out:
+        while chunk := sys.stdin.buffer.read(1 << 20):
+            size += len(chunk)
+            if size > MAX_BUNDLE:
+                raise ValueError('bundle-too-large')
+            out.write(chunk)
+    return bundle, size
+
+
+def unpack(bundle, stage):
+    with zipfile.ZipFile(bundle) as archive:
+        entries = archive.infolist()
+        if sum(entry.file_size for entry in entries) > MAX_FILES:
+            raise ValueError('bundle-too-large')
+        for entry in entries:
+            member = PurePosixPath(entry.filename)
+            if member.is_absolute() or '..' in member.parts or '\\' in entry.filename:
+                raise ValueError(f'bad-path: {entry.filename}')
+            if stat.S_ISLNK(entry.external_attr >> 16):
+                raise ValueError(f'symlink: {entry.filename}')
+            target = stage.joinpath(*member.parts)
+            if entry.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with archive.open(entry) as source, target.open('xb') as destination:
+                shutil.copyfileobj(source, destination)
+            target.chmod(0o755 if (entry.external_attr >> 16) & 0o111 else 0o644)
+        return len(entries)
+
+
+def restart(app):
+    result = systemctl('restart', app['service'])
+    return result.returncode == 0 and healthy(app)
+
+
+def deploy(name, commit):
+    app = APPS[name]
+    current, previous = ROOT / name, ROOT / f'{name}.previous'
+    record = ROOT / f'{name}.deployed.json'
+    with tempfile.TemporaryDirectory(dir=ROOT, prefix=f'.{name}-upload-') as scratch:
+        bundle, size = spool_stdin(scratch)
+        stage = Path(tempfile.mkdtemp(dir=ROOT, prefix=f'.{name}-stage-'))
+        try:
+            files = unpack(bundle, stage)
+            for keep in app['keep']:
+                if (current / keep).exists():
+                    shutil.copytree(current / keep, stage / keep, symlinks=True)
+        except Exception:
+            shutil.rmtree(stage, ignore_errors=True)
+            raise
+    notes = []
+    old_reqs = (current / 'requirements.txt').read_bytes() if (current / 'requirements.txt').exists() else None
+    if old_reqs is not None and (stage / 'requirements.txt').exists() and (stage / 'requirements.txt').read_bytes() != old_reqs:
+        notes.append('requirements.txt changed: install it into ~/apps/private-games/.venv by hand')
+    old_record = record.read_text() if record.exists() else None
+    if previous.exists():
+        shutil.rmtree(previous)
+    if current.exists():
+        current.rename(previous)
+    stage.rename(current)
+    if restart(app):
+        record.write_text(json.dumps({'commit': commit, 'deployedAt': datetime.now(timezone.utc).isoformat(),
+                                      'files': files, 'bytes': size,
+                                      'previousCommit': json.loads(old_record).get('commit') if old_record else None}))
+        log(f'deployed {name} {commit} ({files} files)')
+        say(ok=True, app=name, commit=commit, files=files, bytes=size, notes=notes)
+        return
+    # Not healthy: put the previous install back.
+    failed = ROOT / f'.{name}-failed'
+    shutil.rmtree(failed, ignore_errors=True)
+    current.rename(failed)
+    if previous.exists():
+        previous.rename(current)
+    back = restart(app)
+    logs = systemctl('status', '--no-pager', '-n', '15', app['service']).stdout[-3000:]
+    log(f'deploy of {name} {commit} failed health check; rolled back ({"healthy" if back else "NOT healthy"})')
+    say(ok=False, error='unhealthy', app=name, commit=commit, rolledBack=True, previousHealthy=back,
+        failedCopy=str(failed), service=logs)
+    sys.exit(1)
+
+
+def rollback(name):
+    app = APPS[name]
+    current, previous = ROOT / name, ROOT / f'{name}.previous'
+    if not previous.exists():
+        refuse('no-previous')
+    swap = ROOT / f'.{name}-swap'
+    current.rename(swap)
+    previous.rename(current)
+    swap.rename(previous)
+    ok = restart(app)
+    log(f'rolled back {name} ({"healthy" if ok else "NOT healthy"})')
+    say(ok=ok, app=name, rolledBack=True)
+    sys.exit(0 if ok else 1)
+
+
+def status():
+    apps = {}
+    for name, app in APPS.items():
+        record = ROOT / f'{name}.deployed.json'
+        apps[name] = {
+            'active': systemctl('is-active', app['service']).stdout.strip(),
+            'deployed': json.loads(record.read_text()) if record.exists() else None,
+            'hasPrevious': (ROOT / f'{name}.previous').exists(),
+        }
+    say(ok=True, apps=apps)
+
+
+def main():
+    words = os.environ.get('SSH_ORIGINAL_COMMAND', '').split()
+    if words == ['status']:
+        return status()
+    if len(words) == 3 and words[0] == 'deploy' and words[1] in APPS and re.fullmatch(r'[0-9a-f]{40}', words[2]):
+        try:
+            return deploy(words[1], words[2])
+        except (ValueError, OSError, zipfile.BadZipFile) as error:
+            refuse(f'deploy-failed: {error}', 1)
+    if len(words) == 2 and words[0] == 'rollback' and words[1] in APPS:
+        return rollback(words[1])
+    refuse('not-allowed')
+
+
+if __name__ == '__main__':
+    main()
