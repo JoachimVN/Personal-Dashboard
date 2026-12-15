@@ -1,0 +1,3 @@
+# These run on the Pi: keep Unix line endings in every checkout.
+deploy-gate text eol=lf
+setup-on-pi.sh text eol=lf
