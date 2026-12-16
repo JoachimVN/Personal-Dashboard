@@ -607,18 +607,11 @@
   .valorant-hero-recent { grid-template-columns: 1fr; }
 }
 
-/* Alt account: a single row under the main card's matches, and the detail page's account switch. */
-.valorant-overview-alt { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.6rem; padding: 0.5rem 0.62rem; border-radius: 0.78rem; background: color-mix(in oklab, var(--color-track) 25%, transparent); }
-.valorant-overview-alt img { width: 1.7rem; height: 1.7rem; object-fit: contain; }
-.valorant-overview-alt p, .valorant-overview-alt span { margin: 0; }
-.valorant-overview-alt-main { min-width: 0; }
-.valorant-overview-alt-main p { overflow: hidden; color: var(--color-ink); font-size: 0.74rem; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
-.valorant-overview-alt-main p > span:last-child { color: var(--color-ink-faint); font-weight: 500; }
-.valorant-overview-alt-main > span { display: block; margin-top: 0.1rem; color: var(--color-ink-faint); font-size: 0.6rem; }
-.valorant-overview-alt-label { margin-right: 0.4rem !important; padding: 0.08rem 0.32rem; border-radius: 999px; background: color-mix(in oklab, var(--color-accent-valorant) 15%, transparent); color: var(--color-accent-valorant); font-size: 0.52rem; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; }
-.valorant-overview-alt-last { text-align: right; }
-.valorant-overview-alt-last strong { display: block; color: var(--color-ink); font-size: 0.74rem; font-variant-numeric: tabular-nums; }
-.valorant-overview-alt-last[data-result='win'] strong { color: var(--valorant-win); }
-.valorant-overview-alt-last[data-result='loss'] strong { color: var(--valorant-loss); }
-.valorant-overview-alt-last span { display: block; margin-top: 0.1rem; color: var(--color-ink-faint); font-size: 0.6rem; white-space: nowrap; }
 .valorant-account-switch { margin-bottom: 0.85rem; }
+.valorant-account-switch button {
+  min-height: 2.75rem;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
