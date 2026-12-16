@@ -10,9 +10,12 @@ const upstreamEnvelope = z.object({
   fetchedAt: z.iso.datetime(),
 });
 
-/** Read the upstream dashboard's existing widget API without sharing its integration credentials. */
-export function mirrorWidget<T>(provider: Provider<T>, origin: string, directory: string): Provider<T> {
+/** Read trusted upstream dashboards without copying their integration credentials. */
+export function mirrorWidget<T>(provider: Provider<T>, origins: string | readonly string[], directory: string): Provider<T> {
   const file = path.join(directory, `${provider.id}.json`);
+  const urls = (typeof origins === 'string' ? [origins] : origins)
+    .map((origin) => new URL(`/api/widgets/${encodeURIComponent(provider.id)}`, origin));
+  const multiple = urls.length > 1;
   let cached: ProviderSnapshot<T> | undefined;
 
   function parseSnapshot(value: unknown): ProviderSnapshot<T> {
@@ -23,6 +26,16 @@ export function mirrorWidget<T>(provider: Provider<T>, origin: string, directory
       fetchedAt: new Date(envelope.fetchedAt),
       status: envelope.status,
     };
+  }
+
+  function hasReading(snapshot: ProviderSnapshot<T>): boolean {
+    const data = snapshot.data;
+    return !(multiple && provider.id.startsWith('ai-usage-') && typeof data === 'object'
+      && data !== null && 'available' in data && data.available === false);
+  }
+
+  function quality(snapshot: ProviderSnapshot<T>): number {
+    return Number(hasReading(snapshot)) * 2 + Number(snapshot.status === 'ready');
   }
 
   return {
@@ -41,12 +54,22 @@ export function mirrorWidget<T>(provider: Provider<T>, origin: string, directory
       }
     },
     async fetchSnapshot(signal) {
-      const url = new URL(`/api/widgets/${encodeURIComponent(provider.id)}`, origin);
-      const response = await fetch(url, { signal, redirect: 'error' });
-      if (!response.ok) throw new Error(`Upstream widget returned HTTP ${response.status}`);
+      // Reserve time for the usable response when another host takes too long to answer.
+      const upstreamSignal = multiple ? AbortSignal.any([signal, AbortSignal.timeout(4_000)]) : signal;
+      const results = await Promise.allSettled(urls.map(async (url) => {
+        const response = await fetch(url, { signal: upstreamSignal, redirect: 'error' });
+        if (!response.ok) throw new Error(`Upstream widget returned HTTP ${response.status}`);
+        return parseSnapshot(await response.json());
+      }));
+      const candidates = results.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
+      candidates.sort((a, b) => quality(b) - quality(a) || b.fetchedAt.getTime() - a.fetchedAt.getTime());
+      const snapshot = candidates[0];
+      if (!snapshot) throw new Error('No upstream dashboard returned a widget snapshot');
 
-      const snapshot = parseSnapshot(await response.json());
-      if (cached && snapshot.fetchedAt < cached.fetchedAt) return { ...cached, status: 'stale' };
+      if (cached && ((hasReading(cached) && !hasReading(snapshot))
+        || (hasReading(cached) === hasReading(snapshot) && snapshot.fetchedAt < cached.fetchedAt))) {
+        return { ...cached, status: 'stale' };
+      }
       if (snapshot.fetchedAt.getTime() !== cached?.fetchedAt.getTime()) {
         try {
           await mkdir(directory, { recursive: true, mode: 0o700 });

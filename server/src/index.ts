@@ -68,7 +68,7 @@ scheduler.register(createCommandCenterProvider(scheduler, signalHistory, config)
 // grows with the data rather than with the poll rate.
 // The music sync's state is per machine and says nothing worth keeping, so it is never archived.
 persistProviderHistory(scheduler, signalHistory, [
-  ...config.history.excludeProviders, HUE_SYNC_PROVIDER_ID, ...(config.widgetMirror?.providers ?? []),
+  ...config.history.excludeProviders, HUE_SYNC_PROVIDER_ID, ...config.widgetMirror.flatMap((source) => source.providers),
 ]);
 // Bound that growth. Runs on every dashboard rather than an elected one: the delete is idempotent
 // and cheap, and electing a leader would mean nothing prunes while that machine is asleep.

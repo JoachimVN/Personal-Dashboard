@@ -44,3 +44,39 @@ it('keeps source timestamps and hydrates the last reading when the desktop is un
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+it('selects the newest usable AI reading and keeps working when either source is unavailable', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'dashboard-widget-mirror-'));
+  const provider: Provider<{ available: boolean; host: string }> = {
+    id: 'ai-usage-codex',
+    schema: z.object({ available: z.boolean(), host: z.string() }),
+    refreshMs: 1000,
+    timeoutMs: 1000,
+    isConfigured: () => false,
+    fetch: async () => ({ available: false, host: 'local' }),
+  };
+  function response(available: boolean, host: string, fetchedAt: string) {
+    return new Response(JSON.stringify({ id: provider.id, data: { available, host }, status: 'ready', fetchedAt }));
+  }
+  const upstream = vi.fn(async (url: URL) => url.hostname === 'mac.example'
+    ? response(true, 'Mac', '2026-12-09T22:00:00.000Z')
+    : response(false, 'PC', '2026-12-09T22:01:00.000Z'));
+  vi.stubGlobal('fetch', upstream);
+
+  const scheduler = new ProviderScheduler();
+  try {
+    scheduler.register(mirrorWidget(provider, ['https://pc.example', 'https://mac.example'], directory));
+    await scheduler.refresh(provider.id);
+    expect(scheduler.getEnvelope(provider.id)).toMatchObject({ data: { host: 'Mac' }, status: 'ready' });
+
+    upstream.mockImplementation(async (url) => {
+      if (url.hostname === 'mac.example') throw new Error('offline');
+      return response(true, 'PC', '2026-12-09T22:02:00.000Z');
+    });
+    await scheduler.refresh(provider.id);
+    expect(scheduler.getEnvelope(provider.id)).toMatchObject({ data: { host: 'PC' }, status: 'ready' });
+  } finally {
+    vi.unstubAllGlobals();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

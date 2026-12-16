@@ -73,15 +73,16 @@ npm-workspaces monorepo:
 - **`server/`**: Express on `127.0.0.1:4821`. Each data source is a *provider* polled on its own interval; results are schema-validated (zod) and cached in memory. Widgets read the cache via `/api/widgets/:id`.
 - **`shared/`**: zod schemas + types shared by both.
 
-Persistent health, AI-usage, and Spotify history live in Railway Postgres so dashboard installs on
+Persistent health, AI-usage, and Spotify history live in shared Postgres so dashboard installs on
 different machines see the same history. The connection string remains in ignored `server/.env`;
 credentials and OAuth tokens stay in ignored `server/.tokens/`, while local-only layout state remains
 in `server/.data/`.
 
 ## Shared Postgres setup
 
-`DATABASE_URL` is required. Set it to Railway's **public** Postgres URL (not the internal
-`postgres.railway.internal` URL, which only works from Railway services), then migrate:
+`DATABASE_URL` is required. Point every dashboard and ingest process at the same Postgres database.
+For a self-hosted Pi, use loopback on the Pi and a private tailnet connection from other machines.
+For Railway-hosted Postgres, clients outside Railway use the public connection URL. Then migrate:
 
 ```bash
 npm run db:migrate -w server
@@ -109,6 +110,15 @@ want the file to select the target. It prints JSON with table row counts and the
 timestamp where applicable. The checks run in a read-only snapshot with bounded query time. Keep
 the inventories private. Active writers can cause differences between capture times, and equal
 counts and timestamps can still hide differences in row contents.
+
+### One dashboard with multiple data sources
+
+On the Pi's `server/config.json`, `widgetMirror` accepts one source or an array of sources. Give
+each source a private HTTPS `origin` and the widget IDs it supplies in `providers`. For example,
+the Mac can supply `imessage`, `ai-usage-claude`, and `ai-usage-codex`, while the desktop can supply
+the AI widgets and other desktop integrations. A widget listed on several hosts uses the freshest
+usable reading and shows its last reading as stale when its sources go offline. Keep the source
+dashboards and the Pi dashboard on the tailnet.
 
 ## Getting started
 

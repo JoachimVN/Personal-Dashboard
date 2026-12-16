@@ -82,7 +82,6 @@ export function createProviders(
   const valorantHistory = new ValorantHistoryStore(database);
   const valorantAltHistory = new ValorantHistoryStore(database, 'valorant-alt');
   const clashOfClansState = new ClashOfClansStateStore(database);
-  const mirror = config.widgetMirror;
   const cachedWidgets = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.data/widget-mirror');
   return {
     weather,
@@ -139,8 +138,11 @@ export function createProviders(
         createActivityPushProvider(env.dashboardPush, getClashRoyaleData, env.clashOfClans, clashOfClansState),
       ] satisfies Provider[]
     ).map((provider: Provider) => {
-      const source = mirror?.providers.includes(provider.id)
-        ? mirrorWidget(provider, mirror.origin, cachedWidgets)
+      const origins = config.widgetMirror
+        .filter((mirror) => mirror.providers.includes(provider.id))
+        .map((mirror) => mirror.origin);
+      const source = origins.length
+        ? mirrorWidget(provider, origins, cachedWidgets)
         : provider;
       return withEnabledToggle(source, config);
     }),

@@ -178,7 +178,7 @@ export function loadEnv(): ServerEnv {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) {
     throw new Error(
-      'DATABASE_URL is required. Add the Railway Postgres connection URL to server/.env before starting the dashboard.',
+      'DATABASE_URL is required. Add the shared Postgres connection URL to server/.env before starting the dashboard.',
     );
   }
   const host = process.env.HOST ?? '127.0.0.1';
