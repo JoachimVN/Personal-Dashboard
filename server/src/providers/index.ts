@@ -1,7 +1,10 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { AppConfig } from '../config.js';
 import type { Database } from '../db/client.js';
 import type { ServerEnv } from '../env.js';
 import type { Provider } from '../scheduler.js';
+import { mirrorWidget } from '../widgetMirror.js';
 import { HealthStore } from '../healthStore.js';
 import { GitHubSnapshotStore } from '../githubSnapshot.js';
 import { UsageHistoryStore } from '../usageHistory.js';
@@ -79,6 +82,8 @@ export function createProviders(
   const valorantHistory = new ValorantHistoryStore(database);
   const valorantAltHistory = new ValorantHistoryStore(database, 'valorant-alt');
   const clashOfClansState = new ClashOfClansStateStore(database);
+  const mirror = config.widgetMirror;
+  const cachedWidgets = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.data/widget-mirror');
   return {
     weather,
     transit,
@@ -133,6 +138,11 @@ export function createProviders(
         createSonarCloudProvider(env.sonarCloud),
         createActivityPushProvider(env.dashboardPush, getClashRoyaleData, env.clashOfClans, clashOfClansState),
       ] satisfies Provider[]
-    ).map((provider) => withEnabledToggle(provider, config)),
+    ).map((provider: Provider) => {
+      const source = mirror?.providers.includes(provider.id)
+        ? mirrorWidget(provider, mirror.origin, cachedWidgets)
+        : provider;
+      return withEnabledToggle(source, config);
+    }),
   };
 }

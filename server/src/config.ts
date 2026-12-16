@@ -194,6 +194,11 @@ const configSchema = z.object({
     .default({ claudeFolders: [] }),
   /** Per-widget on/off switch, keyed by provider id (e.g. "hue"). Absent id or `enabled: true` = on. Explicit `enabled: false` hides the widget entirely, distinct from "not configured". */
   widgets: z.record(z.string(), z.object({ enabled: z.boolean() })).default({}),
+  /** Selected widgets can show an existing dashboard's readings over its private HTTPS URL. */
+  widgetMirror: z.object({
+    origin: z.url({ protocol: /^https$/ }),
+    providers: z.array(z.string()),
+  }).optional(),
   history: z
     .object({
       /**

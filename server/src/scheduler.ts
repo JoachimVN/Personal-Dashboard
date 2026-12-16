@@ -1,6 +1,12 @@
 import { ZodError, type ZodType } from 'zod';
 import type { WidgetEnvelope, WidgetStatus, WidgetSummary } from '@personal-dashboard/shared';
 
+export interface ProviderSnapshot<T> {
+  data: T;
+  fetchedAt: Date;
+  status: 'ready' | 'stale';
+}
+
 export interface Provider<T = unknown> {
   id: string;
   /** Output is validated against this before caching; failures follow the error/stale rules. */
@@ -11,6 +17,7 @@ export interface Provider<T = unknown> {
   isConfigured(): boolean;
   /** `force` is true for a user-initiated refresh — providers may use it to bypass self-imposed (but not externally-imposed) pacing. */
   fetch(signal: AbortSignal, force: boolean): Promise<T>;
+  fetchSnapshot?(signal: AbortSignal): Promise<ProviderSnapshot<T>>;
   /** Last-good data shared between dashboard server instances, if this provider supports it. */
   loadCached?(): Promise<{ data: T; fetchedAt: Date } | undefined>;
   /** Optional adaptive schedule, selected after each completed refresh. `refreshMs` remains the
@@ -119,13 +126,15 @@ export class ProviderScheduler {
         }, entry.provider.timeoutMs);
       });
       try {
-        const raw = await Promise.race([
-          entry.provider.fetch(controller.signal, force),
-          timeoutPromise,
-        ]);
-        entry.data = entry.provider.schema.parse(raw);
-        entry.fetchedAt = new Date();
-        entry.status = 'ready';
+        const request = entry.provider.fetchSnapshot
+          ? entry.provider.fetchSnapshot(controller.signal)
+          : entry.provider.fetch(controller.signal, force).then((data) => ({
+              data, fetchedAt: new Date(), status: 'ready' as const,
+            }));
+        const reading = await Promise.race([request, timeoutPromise]);
+        entry.data = entry.provider.schema.parse(reading.data);
+        entry.fetchedAt = reading.fetchedAt;
+        entry.status = reading.status;
         entry.error = undefined;
       } catch (err) {
         // Timeout surfaces as AbortError regardless of how the provider failed.
