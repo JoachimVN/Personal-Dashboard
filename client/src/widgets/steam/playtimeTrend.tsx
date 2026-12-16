@@ -9,13 +9,21 @@ interface PlaytimeSlot {
   hours: number;
 }
 
+const DAY_MS = 86_400_000;
+const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
+
 /** Steam only reports cumulative all-time playtime, day-granularity — the trend chart derives
  * day-over-day deltas from consecutive samples rather than a native per-day breakdown. Clamped at
- * 0 so a cache/library correction never renders as negative playtime. */
+ * 0 so a cache/library correction never renders as negative playtime. A delta is only attributed
+ * to a day when the previous sample is from the day before: after a sync gap (e.g. the provider
+ * was disabled for weeks) the delta spans the whole gap and can't be pinned to any one day, so it
+ * is dropped rather than shown as one impossible day. */
 function buildPlaytimeSlots(history: SteamData['playtimeHistory'], windowDays: number): PlaytimeSlot[] {
   const recent = history.slice(-(windowDays + 1));
   const slots: PlaytimeSlot[] = [];
   for (let i = 1; i < recent.length; i++) {
+    if (daysBetween(recent[i - 1].date, recent[i].date) !== 1) continue;
     const delta = recent[i].totalPlaytimeMinutes - recent[i - 1].totalPlaytimeMinutes;
     slots.push({ date: recent[i].date, hours: Math.max(delta, 0) / 60 });
   }
