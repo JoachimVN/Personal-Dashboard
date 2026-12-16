@@ -24,8 +24,8 @@ sending a plain cross-site POST to this login-less dashboard.
   - a `pi-pc` entry in `~/.ssh/config` (HostName = the Pi's Tailscale IP, `HostKeyAlias` = an
     already-pinned name for the Pi);
   - on the Pi, in `authorized_keys`:
-    `from="<this machine's IPs>",restrict,command="/home/joachim/.local/bin/pc-gate" <key>`.
-- **Dashboard on the Pi**: `PC_CONTROL_COMMAND=/home/joachim/.local/bin/pc`.
+    `from="<this machine's IPs>",restrict,command="/path/to/pi-user/.local/bin/pc-gate" <key>`.
+- **Dashboard on the Pi**: `PC_CONTROL_COMMAND=/path/to/pi-user/.local/bin/pc`.
 
 Without either variable, the card is disabled. A dashboard served by the desktop can't wake the
 desktop, because that page is down while the PC is off. Use the Mac's dashboard or (later) one on the Pi.

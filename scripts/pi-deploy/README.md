@@ -53,11 +53,11 @@ needed on Windows for rebuilding game data.
 2. On the Pi (Raspberry Pi Connect's remote shell works), with the desktop on:
 
    ```bash
-   scp desktop:C:/Users/Joach/GitHub/Personal-Dashboard/scripts/pi-deploy/setup-on-pi.sh /tmp/ && bash /tmp/setup-on-pi.sh
+   scp desktop:C:/Users/you/GitHub/Personal-Dashboard/scripts/pi-deploy/setup-on-pi.sh /tmp/ && bash /tmp/setup-on-pi.sh
    ```
 
    This installs `deploy-gate` and adds
-   `from="<desktop addresses>",restrict,command="/home/joachim/.local/bin/deploy-gate" <key>` to
+   `from="<desktop addresses>",restrict,command="/path/to/pi-user/.local/bin/deploy-gate" <key>` to
    `~/.ssh/authorized_keys`. Set `PI_DEPLOY_FROM` first if the desktop's addresses change.
 
 3. Rerun step 2 after changing `deploy-gate`.

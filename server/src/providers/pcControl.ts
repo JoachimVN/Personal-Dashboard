@@ -58,7 +58,8 @@ export function commandFor(target: PcControlTarget, args: string[]): { file: str
     const [verb, ...rest] = args;
     // pc-gate maps these onto pc-agent on the Pi; without it, call pc-agent ourselves.
     if (verb?.startsWith('agent-')) {
-      return { file: path.join(path.dirname(target.command), 'pc-agent'), args: [verb.slice('agent-'.length), ...rest] };
+      const paths = target.command.startsWith('/') ? path.posix : path;
+      return { file: paths.join(paths.dirname(target.command), 'pc-agent'), args: [verb.slice('agent-'.length), ...rest] };
     }
     return { file: target.command, args };
   }

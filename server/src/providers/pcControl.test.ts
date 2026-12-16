@@ -76,8 +76,8 @@ describe('commandFor', () => {
   });
 
   it('runs pc directly on the Pi', () => {
-    expect(commandFor({ kind: 'local', command: '/home/joachim/.local/bin/pc' }, ['wake'])).toEqual({
-      file: '/home/joachim/.local/bin/pc',
+    expect(commandFor({ kind: 'local', command: '/opt/dashboard/bin/pc' }, ['wake'])).toEqual({
+      file: '/opt/dashboard/bin/pc',
       args: ['wake'],
     });
   });
@@ -91,12 +91,12 @@ describe('commandFor', () => {
   });
 
   it('runs the pc-agent next to pc for the agent verbs on the Pi', () => {
-    expect(commandFor({ kind: 'local', command: '/home/joachim/.local/bin/pc' }, ['agent-start', 'codex'])).toEqual({
-      file: '/home/joachim/.local/bin/pc-agent',
+    expect(commandFor({ kind: 'local', command: '/opt/dashboard/bin/pc' }, ['agent-start', 'codex'])).toEqual({
+      file: '/opt/dashboard/bin/pc-agent',
       args: ['start', 'codex'],
     });
-    expect(commandFor({ kind: 'local', command: '/home/joachim/.local/bin/pc' }, ['agent-status'])).toEqual({
-      file: '/home/joachim/.local/bin/pc-agent',
+    expect(commandFor({ kind: 'local', command: '/opt/dashboard/bin/pc' }, ['agent-status'])).toEqual({
+      file: '/opt/dashboard/bin/pc-agent',
       args: ['status'],
     });
   });
@@ -114,9 +114,9 @@ describe('lastJsonLine', () => {
 
 describe('parsePcControl', () => {
   it('prefers the local command', () => {
-    vi.stubEnv('PC_CONTROL_COMMAND', '/home/joachim/.local/bin/pc');
+    vi.stubEnv('PC_CONTROL_COMMAND', '/opt/dashboard/bin/pc');
     vi.stubEnv('PC_CONTROL_SSH_HOST', 'pi-pc');
-    expect(parsePcControl()).toEqual({ kind: 'local', command: '/home/joachim/.local/bin/pc' });
+    expect(parsePcControl()).toEqual({ kind: 'local', command: '/opt/dashboard/bin/pc' });
   });
 
   it('accepts an ssh alias', () => {

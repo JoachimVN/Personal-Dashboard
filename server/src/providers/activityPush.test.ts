@@ -1,5 +1,5 @@
 import os from 'node:os';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createActivityPushProvider,
   detectClashOfClansMilestones,
@@ -7,6 +7,12 @@ import {
   latestClashOfClansRaidAttack,
   latestClashRoyaleActivity,
 } from './activityPush.js';
+
+vi.mock('./aiUsage/index.js', () => ({ jsonlFiles: async () => [] }));
+vi.mock('./valorantPresence.js', () => ({ readValorantLive: async () => null }));
+vi.mock('./minecraftPresence.js', () => ({ readMinecraftLive: async () => null }));
+vi.mock('./rocketLeaguePresence.js', () => ({ readRocketLeagueLive: async () => null }));
+afterEach(() => { vi.restoreAllMocks(); });
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
