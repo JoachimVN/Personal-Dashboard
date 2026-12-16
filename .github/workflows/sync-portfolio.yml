@@ -44,7 +44,7 @@ jobs:
         run: |
           rm -rf portfolio/projects/dashboard
           mkdir -p portfolio/projects
-          cp -r client/dist portfolio/projects/dashboard
+          cp -r client/dist-demo portfolio/projects/dashboard
 
       - name: Commit and push
         run: |

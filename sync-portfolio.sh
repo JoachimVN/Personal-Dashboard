@@ -15,7 +15,7 @@ npm run build:demo -w client -- --base=/dashboard/
 echo "Syncing to Portfolio..."
 rm -rf "$DEST"
 mkdir -p "$PORTFOLIO_DIR/projects"
-cp -r "$SCRIPT_DIR/client/dist" "$DEST"
+cp -r "$SCRIPT_DIR/client/dist-demo" "$DEST"
 
 echo "Committing Portfolio..."
 cd "$PORTFOLIO_DIR"

@@ -3,6 +3,7 @@ node_modules/
 
 # Builds
 client/dist/
+client/dist-demo/
 server/dist/
 
 # Secrets — never commit these
