@@ -11,6 +11,9 @@ import { SystemFooter } from './components/SystemFooter';
 import { DailyCommandCenter } from './components/DailyCommandCenter';
 import { SlotGallery } from './components/command-center/SlotGallery';
 import { ThemeToggle } from './components/ThemeToggle';
+import { GameLinks, Workspaces } from './sections/workspaces/Workspaces';
+import { useWorkspaces } from './sections/workspaces/useWorkspaces';
+import type { WorkspaceBoard } from '@personal-dashboard/shared';
 
 /**
  * Dev tools reachable at runtime via `?dev=sky` (tune the continuous sky colors) or `?dev=gallery`
@@ -175,12 +178,18 @@ function greetingFor(hour: number): string {
   return 'Good evening.';
 }
 
-function Overview({ now }: Readonly<{ now: Date }>) {
+function Overview({ now, workspaces, jumpToGames }: Readonly<{
+  now: Date; workspaces: WorkspaceBoard | null; jumpToGames: boolean;
+}>) {
   const greeting = greetingFor(now.getHours());
   const runEntrance = !overviewEntranceDone;
   useEffect(() => {
     overviewEntranceDone = true;
   }, []);
+  const gamesAvailable = Boolean(workspaces);
+  useEffect(() => {
+    if (jumpToGames && gamesAvailable) document.getElementById('game-tools')?.scrollIntoView();
+  }, [jumpToGames, gamesAvailable]);
 
   return (
     <motion.div
@@ -228,6 +237,7 @@ function Overview({ now }: Readonly<{ now: Date }>) {
           <SectionCard key={section.id} section={section} />
         ))}
       </motion.div>
+      {workspaces && <GameLinks board={workspaces} />}
       <SystemFooter />
     </motion.div>
   );
@@ -235,6 +245,7 @@ function Overview({ now }: Readonly<{ now: Date }>) {
 
 export default function App() {
   const route = useHashRoute();
+  const workspaces = useWorkspaces();
   const now = useCurrentTime();
   const [devTool] = useState(devToolFromUrl);
   const [skyDebugMinute, setSkyDebugMinute] = useState(() => minuteOfDay(new Date()));
@@ -270,10 +281,13 @@ export default function App() {
           <LayoutGroup>
             <div className="relative grid grid-cols-[minmax(0,1fr)]">
               <AnimatePresence mode="popLayout" initial={false}>
-                {route.view === 'overview' ? (
-                  <Overview key="overview" now={skyNow} />
-                ) : (
+                {route.view === 'section' ? (
                   <SectionView key={route.sectionId} section={sectionById(route.sectionId)} anchor={route.anchor} />
+                ) : route.view === 'workspaces' && workspaces.board ? (
+                  <Workspaces key="games" {...workspaces} board={workspaces.board} tab={route.tab} />
+                ) : (
+                  <Overview key="overview" now={skyNow} workspaces={workspaces.board}
+                    jumpToGames={route.view === 'overview' && Boolean(route.jumpToGames)} />
                 )}
               </AnimatePresence>
             </div>

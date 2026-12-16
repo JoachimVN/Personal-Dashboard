@@ -4,6 +4,7 @@ import { relativeTime } from '../../lib/time';
 import { formatCompactNumber } from '../../lib/format';
 import { useWidget } from '../../useWidget';
 import { isWidgetDisabled, StaleBadge, WidgetBody, WidgetShell } from '../../components/WidgetCard';
+import { AiWorkspace } from './AiWorkspace';
 import { FIVE_HOUR_MS, UsageMeter, WEEKLY_MS, ZeroUsageMeter } from './UsageMeter';
 import { UsageHistoryChart } from './UsageHistoryChart';
 import { AuthRequiredNote } from './AuthRequiredNote';
@@ -11,7 +12,7 @@ import { UsageRefreshButton } from './UsageRefreshButton';
 import { AI_TOOLS } from './tools';
 import type { ToolIconProps } from './ToolIcons';
 import { AiNews } from './AiNews';
-import { DetailIntro, DetailSectionHeading } from '../DetailIntro';
+import { DetailSectionHeading } from '../DetailIntro';
 
 const DAY_MS = 24 * 60 * 60_000;
 const WEEK_MS = 7 * DAY_MS;
@@ -172,11 +173,7 @@ function ToolCard({
 export function AiDetail() {
   return (
     <div>
-      <DetailIntro
-        title="AI usage"
-        description="How much of your AI usage allowance is left, and how fast you're using it."
-        accent="var(--color-accent-ai)"
-      />
+      <AiWorkspace />
       <DetailSectionHeading title="Usage by tool" detail="Context usage is read locally. Account quota updates on a slower cadence." />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {AI_TOOLS.map((tool) => <ToolCard key={tool.id} {...tool} />)}

@@ -13,6 +13,8 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
+      // Dashboard links use hashes. Other apps on private origins can serve their own pages.
+      workbox: { navigateFallback: null },
       manifest: {
         name: 'Personal Dashboard',
         short_name: 'Dashboard',

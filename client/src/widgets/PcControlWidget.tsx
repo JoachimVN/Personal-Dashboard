@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PcAction, PcControlData, WidgetEnvelope } from '@personal-dashboard/shared';
 import { useWidget } from '../useWidget';
-import { WidgetCard } from '../components/WidgetCard';
+import { isWidgetDisabled, WidgetBody } from '../components/WidgetCard';
 
-/** How long a destructive button waits for its second tap. */
-const CONFIRM_WINDOW_MS = 4_000;
 /** A shutdown still not done after this is most likely blocked by an app with unsaved work. */
 const BLOCKED_AFTER_MS = 3 * 60_000;
 
@@ -54,63 +52,73 @@ export function describePc(data: PcControlData, now: number): { title: string; d
     if (pending.action === 'shutdown' && data.state === 'online' && waited > BLOCKED_AFTER_MS) {
       return { title: 'Still on', detail: 'An app may be blocking the shutdown. Check the PC.', tone: 'busy' };
     }
-    return { title: PENDING_TEXT[pending.action], detail: 'Following it from the Raspberry Pi', tone: 'busy' };
+    return { title: PENDING_TEXT[pending.action], detail: 'Waiting for the PC to respond', tone: 'busy' };
   }
-  if (data.state === 'off') return { title: 'Off', detail: 'Wake it from here', tone: 'off' };
+  if (data.state === 'off') return { title: 'Off', detail: 'Ready to wake remotely', tone: 'off' };
   if (data.state === 'booting') return { title: 'Starting up', detail: 'Network is up, Windows is still loading', tone: 'busy' };
   const host = data.host;
-  if (!host) return { title: 'On', detail: 'Reachable, but no details came back', tone: 'on' };
+  if (!host) return { title: 'Online', detail: 'Windows is reachable', tone: 'on' };
   let who = 'At the sign-in screen';
   if (host.consoleUser) who = host.locked ? 'Locked' : `${host.consoleUser.split('\\').at(-1)} signed in`;
-  return { title: 'On', detail: `Up ${formatUptime(host.uptimeSec)} · ${who}`, tone: 'on' };
+  return { title: 'Online', detail: `${who} · Up ${formatUptime(host.uptimeSec)}`, tone: 'on' };
 }
 
-const TONE_DOT: Record<Tone, string> = {
-  on: 'bg-emerald-400',
-  busy: 'bg-amber-400 animate-pulse',
+const STATUS_STYLE: Record<Tone, string> = {
+  on: 'bg-[light-dark(#047857,#86c29e)]',
+  busy: 'bg-[light-dark(#a15c07,#f5bf6c)]',
   off: 'bg-ink-faint',
 };
 
-function ActionButton({
-  action,
-  label,
-  confirmLabel,
-  disabled,
-  onRun,
-}: Readonly<{
-  action: PcAction;
-  label: string;
-  /** Set for actions that need a second tap. */
-  confirmLabel?: string;
-  disabled: boolean;
-  onRun: (action: PcAction) => void;
-}>) {
-  const [armed, setArmed] = useState(false);
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+const BUTTON = 'min-h-11 rounded-lg px-3 text-[13px] font-medium transition-colors';
+const SECONDARY_BUTTON = `${BUTTON} border border-card-border hover:bg-track`;
+const POWER_OPTIONS = {
+  restart: { label: 'Restart', prompt: 'Restart the PC?', detail: 'This will interrupt running apps and sessions.' },
+  shutdown: { label: 'Shut down', prompt: 'Shut down the PC?', detail: 'Apps with unsaved work can block shutdown.' },
+} as const;
+type OnlineAction = keyof typeof POWER_OPTIONS;
 
-  function onClick() {
-    if (confirmLabel && !armed) {
-      setArmed(true);
-      timer.current = window.setTimeout(() => setArmed(false), CONFIRM_WINDOW_MS);
-      return;
-    }
-    window.clearTimeout(timer.current);
-    setArmed(false);
-    onRun(action);
-  }
+function OnlineControls({ onRun }: Readonly<{ onRun: (action: OnlineAction) => void }>) {
+  const [confirm, setConfirm] = useState<OnlineAction | null>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (confirm) cancelButton.current?.focus();
+    else trigger.current?.focus();
+  }, [confirm]);
 
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className={`min-h-11 flex-1 rounded-xl px-3 text-sm font-medium transition-colors disabled:opacity-40 ${
-        armed ? 'bg-red-500/80 text-white' : 'bg-track hover:bg-white/10'
-      }`}
-    >
-      {armed ? confirmLabel : label}
-    </button>
+    <>
+      <div className={confirm ? 'hidden' : 'grid grid-cols-2 gap-2'}>
+        {(['restart', 'shutdown'] as const).map((action) => (
+          <button
+            key={action}
+            type="button"
+            className={SECONDARY_BUTTON}
+            onClick={(event) => {
+              trigger.current = event.currentTarget;
+              setConfirm(action);
+            }}
+          >
+            {POWER_OPTIONS[action].label}
+          </button>
+        ))}
+      </div>
+      {confirm && (
+        <div className="rounded-lg border border-card-border p-3">
+          <p className="text-sm font-semibold">{POWER_OPTIONS[confirm].prompt}</p>
+          <p className="mt-0.5 text-xs leading-5 text-ink-muted">{POWER_OPTIONS[confirm].detail}</p>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <button ref={cancelButton} type="button" className={SECONDARY_BUTTON} onClick={() => setConfirm(null)}>
+              Cancel
+            </button>
+            <button type="button" className={`${BUTTON} bg-rose-700 text-white hover:bg-rose-800`} onClick={() => onRun(confirm)}>
+              {POWER_OPTIONS[confirm].label} PC
+            </button>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -119,9 +127,9 @@ function pcErrorFallback(entry: WidgetEnvelope<PcControlData>) {
   return <p className="text-sm text-ink-faint">Can't reach the Raspberry Pi right now.</p>;
 }
 
-export function PcControlWidget() {
+export function PcControlWidget({ embedded = false }: Readonly<{ embedded?: boolean }> = {}) {
   const { envelope, offline, refetch } = useWidget<PcControlData>('pc-control');
-  const [busy, setBusy] = useState(false);
+  const [actionInFlight, setActionInFlight] = useState<PcAction | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -130,46 +138,57 @@ export function PcControlWidget() {
   }, []);
 
   async function run(action: PcAction) {
-    setBusy(true);
+    setActionInFlight(action);
     setError(null);
     setError(await postAction(action));
-    setBusy(false);
-    refetch();
+    await refetch();
+    setActionInFlight(null);
+  }
+
+  if (isWidgetDisabled(envelope)) return null;
+
+  const data = envelope?.data;
+  let status = data ? describePc(data, now) : null;
+  if (data && (offline || envelope?.status === 'stale')) {
+    status = {
+      title: 'Unavailable',
+      detail: offline ? 'Can’t reach the dashboard server.' : 'Can’t get a current status from the Raspberry Pi.',
+      tone: 'off',
+    };
+  } else if (status?.tone !== 'busy' && actionInFlight) {
+    status = { title: PENDING_TEXT[actionInFlight], detail: 'Sending request through the Raspberry Pi', tone: 'busy' };
   }
 
   return (
-    <WidgetCard title="Desktop PC" envelope={envelope} offline={offline} errorFallback={pcErrorFallback}>
-      {(data) => {
-        const { title, detail, tone } = describePc(data, now);
-        const locked = busy || data.pendingAction !== null;
-        return (
-          <div className="space-y-4">
-            <div className="flex items-center gap-3">
-              <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${TONE_DOT[tone]}`} />
-              <div className="min-w-0">
-                <p className="text-lg font-semibold tracking-tight">{title}</p>
-                <p className="truncate text-xs text-ink-muted">{detail}</p>
-              </div>
-            </div>
-            <div className="flex gap-2">
-              {data.state === 'online' ? (
-                <>
-                  <ActionButton action="restart" label="Restart" confirmLabel="Tap to restart" disabled={locked} onRun={run} />
-                  <ActionButton action="shutdown" label="Shut down" confirmLabel="Tap to shut down" disabled={locked} onRun={run} />
-                </>
-              ) : (
-                <ActionButton action="wake" label="Wake" disabled={locked || data.state === 'booting'} onRun={run} />
-              )}
-            </div>
-            {error && (
-              <p role="alert" className="text-xs text-red-400">
-                {error}
-              </p>
-            )}
-            <p className="text-[11px] text-ink-faint">Shutdown is graceful: apps with unsaved work can stop it.</p>
-          </div>
-        );
-      }}
-    </WidgetCard>
+    <section className={embedded
+      ? 'grid items-center gap-x-5 gap-y-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,15.5rem)] sm:px-5'
+      : 'rounded-[0.875rem] border border-card-border bg-[light-dark(#fafaf8,#151719)] p-4 sm:p-5'}>
+      <header className="min-w-0">
+        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+          <h2 className="text-[15px] font-semibold">Desktop PC</h2>
+          {status && (
+            <p role="status" className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
+              <span aria-hidden="true" className={`size-1.5 rounded-full ${STATUS_STYLE[status.tone]}`} />
+              {status.title}
+            </p>
+          )}
+        </div>
+        {status && <p className="mt-0.5 break-words text-xs leading-5 text-ink-muted">{status.detail}</p>}
+      </header>
+      <div className={embedded ? 'empty:hidden' : 'mt-4 empty:hidden'}>
+        <WidgetBody envelope={envelope} offline={offline} errorFallback={pcErrorFallback}>
+          {(pc) => {
+            if (offline || envelope?.status === 'stale' || actionInFlight || pc.pendingAction || pc.state === 'booting') return null;
+            if (pc.state === 'online') return <OnlineControls onRun={run} />;
+            return (
+              <button type="button" className={`${BUTTON} w-full bg-ink text-canvas hover:bg-ink/85`} onClick={() => run('wake')}>
+                Wake PC
+              </button>
+            );
+          }}
+        </WidgetBody>
+      </div>
+      {error && <p role="alert" className={`${embedded ? 'sm:col-span-2' : 'mt-3'} text-xs text-[light-dark(#be123c,#fda4af)]`}>{error}</p>}
+    </section>
   );
 }

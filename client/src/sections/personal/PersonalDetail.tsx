@@ -19,6 +19,7 @@ import { IMessageWidget } from '../../widgets/IMessageWidget';
 import { NewsWidget } from '../../widgets/NewsWidget';
 import { PowerWidget } from '../../widgets/PowerWidget';
 import { PcControlWidget } from '../../widgets/PcControlWidget';
+import { PalworldHostWidget } from '../../widgets/PalworldHostWidget';
 import { TransitWidget } from '../../widgets/TransitWidget';
 import { SystemFooter } from '../../components/SystemFooter';
 import { isWidgetDisabled } from '../../components/WidgetCard';
@@ -39,6 +40,7 @@ const ITEMS: ArrangeableItem[] = [
   { id: 'transit', label: 'Departures', render: () => <TransitWidget /> },
   { id: 'power', label: 'Power', render: () => <PowerWidget /> },
   { id: 'pc-control', label: 'Desktop PC', render: () => <PcControlWidget /> },
+  { id: 'palworld', label: 'Palworld', render: () => <PalworldHostWidget /> },
 ];
 
 /** Excludes items the user turned off in config.json, so ArrangeableWidgetGrid never lays out an empty cell for them. */

@@ -6,7 +6,7 @@ export interface WidgetState<T> {
   envelope: WidgetEnvelope<T> | null;
   /** True when the dashboard itself can't reach the server. */
   offline: boolean;
-  refetch: () => void;
+  refetch: () => Promise<void>;
   /** Requests an immediate provider refresh, then replaces the cached widget data. */
   refresh: () => Promise<void>;
   refreshing: boolean;

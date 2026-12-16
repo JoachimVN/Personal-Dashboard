@@ -4,8 +4,10 @@ import { fileURLToPath } from 'node:url';
 import { POWER_AREAS } from '@personal-dashboard/shared';
 import { z } from 'zod';
 import { DERIVED_PROVIDER_IDS } from './providerHistory.js';
+import { workspacesConfigSchema } from './workspaces.js';
 
 const configSchema = z.object({
+  workspaces: workspacesConfigSchema.optional(),
   calendar: z
     .object({
       /** Calendar display names to show; empty = all event calendars. */

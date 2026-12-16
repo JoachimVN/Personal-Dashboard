@@ -3,7 +3,9 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { z } from 'zod';
 import { PC_ACTIONS, type HueData } from '@personal-dashboard/shared';
-import { PcActionError } from './providers/pcControl.js';
+import { createExecRunner, PcActionError } from './providers/pcControl.js';
+import { createDeskRouter } from './deskControl.js';
+import { createPalworldRouter, createWindowsPalworldRunner } from './palworldHost.js';
 import { parseHealthIngestBody } from './healthIngest.js';
 import {
   EXTERNALLY_WRITTEN_PROVIDER_IDS,
@@ -11,6 +13,7 @@ import {
   notifyProviderRefresh,
 } from './refreshNotify.js';
 import { createWidgetEventStream } from './widgetEvents.js';
+import { createWorkspaceAppProxy, createWorkspacesRouter } from './workspaces.js';
 import { persistProviderHistory } from './providerHistory.js';
 import { loadConfig } from './config.js';
 import { loadEnv } from './env.js';
@@ -49,7 +52,10 @@ const database = createDatabase(env.databaseUrl);
 void migrateDatabase(database).catch((error) => console.error('[db] migration did not complete:', error));
 const app = express();
 app.disable('x-powered-by');
+const workspaces = ['127.0.0.1', 'localhost', '::1'].includes(env.host) ? config.workspaces : undefined;
+if (workspaces) app.use(createWorkspaceAppProxy(workspaces));
 app.use(express.json());
+if (workspaces) app.use('/api/workspaces', createWorkspacesRouter(workspaces));
 
 const scheduler = new ProviderScheduler();
 const providers = createProviders(env, config, database, () => scheduler.getEnvelope('clash-royale')?.data);
@@ -227,6 +233,17 @@ app.post('/api/hue/sync/:roomId', async (req, res) => {
 // other web pages out: a cross-site request can only send JSON after a CORS preflight, which this
 // server never approves, while an empty or form POST needs none and could otherwise shut the PC down.
 const pcActionSchema = z.object({ confirm: z.enum(PC_ACTIONS) });
+
+app.use('/api/desk', createDeskRouter(env.pcControl ? createExecRunner(env.pcControl) : undefined));
+const palworldWindowsScript = process.platform === 'win32'
+  ? env.palworldControlScript ?? fileURLToPath(new URL('../../scripts/palworld-control/windows-host.ps1', import.meta.url))
+  : undefined;
+app.use('/api/palworld', createPalworldRouter(
+  env.palworldControl
+    ? createExecRunner(env.palworldControl)
+    : palworldWindowsScript ? createWindowsPalworldRunner(palworldWindowsScript) : undefined,
+  new URL('../.data/palworld-worlds.json', import.meta.url),
+));
 
 app.post('/api/pc/:action', async (req, res) => {
   const action = z.enum(PC_ACTIONS).safeParse(req.params.action);

@@ -1,0 +1,56 @@
+.game-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.55rem 1.5rem;
+  margin-top: 1.65rem;
+  padding: 0 0.25rem;
+  scroll-margin: 1rem;
+}
+
+.game-links ul { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem 1.25rem; }
+.game-links a { color: var(--color-ink); font-size: 0.86rem; font-weight: 620; }
+.game-links a:hover, .workspace-back:hover { text-decoration: underline; text-underline-offset: 0.22rem; }
+.game-links a span { color: var(--color-ink-faint); font-size: 0.72rem; }
+.game-links-secondary a { color: var(--color-ink-muted); font-size: 0.76rem; font-weight: 500; }
+
+.workspace-sim { width: 100%; max-width: 52rem; margin-inline: auto; }
+.workspace-sim-header, .workspace-sim-title { display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; }
+.workspace-sim-header { margin-bottom: 1.2rem; }
+.workspace-back { color: var(--color-ink-muted); font-size: 0.84rem; font-weight: 620; }
+.workspace-sim-title { margin-bottom: 1rem; }
+.workspace-sim h1 { font-size: clamp(2.1rem, 5vw, 3rem); line-height: 1.05; font-weight: 690; letter-spacing: -0.055em; }
+.workspace-status { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--color-ink-muted); white-space: nowrap; font-size: 0.74rem; }
+.workspace-status i { width: 0.4rem; height: 0.4rem; border-radius: 50%; background: currentColor; }
+.workspace-status[data-active='true'] { color: light-dark(#23694e, #9de6c3); }
+.workspace-sim-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 0.85rem; }
+.workspace-run-form, .workspace-history { padding: 0.9rem; border-radius: 0.85rem; }
+.workspace-run-form + .workspace-run-form { margin-top: 0.8rem; }
+.workspace-run-form > p:first-child, .workspace-history h2 { font-weight: 660; font-size: 0.94rem; margin-bottom: 0.6rem; }
+.workspace-run-form fieldset { display: flex; flex-wrap: wrap; gap: 0.42rem; margin: 0 0 0.7rem; }
+.workspace-machine { display: flex; flex: 1 1 8rem; align-items: center; gap: 0.45rem; padding: 0.5rem; border: 1px solid var(--color-card-border); border-radius: 0.55rem; font-size: 0.76rem; cursor: pointer; }
+.workspace-machine:has(:checked) { border-color: var(--color-accent-personal); }
+.workspace-machine input { accent-color: var(--color-accent-personal); }
+.workspace-machine small { color: var(--color-ink-muted); display: block; font-size: 0.67rem; }
+.workspace-run-fields { display: grid; grid-template-columns: minmax(3.4rem, 0.7fr) minmax(4rem, 0.9fr) auto; align-items: end; gap: 0.45rem; }
+.workspace-run-fields label { color: var(--color-ink-muted); font-size: 0.73rem; }
+.workspace-run-fields input, .workspace-run-fields button { display: block; width: 100%; min-height: 2.3rem; border-radius: 0.5rem; font-size: 0.78rem; }
+.workspace-run-fields input { margin-top: 0.2rem; border: 1px solid var(--color-card-border); padding: 0.25rem 0.45rem; background: var(--color-card); color: var(--color-ink); }
+.workspace-run-fields button { border: 1px solid var(--color-card-border); background: var(--color-track); color: var(--color-ink); padding: 0.25rem 0.6rem; font-weight: 650; cursor: pointer; }
+.workspace-run-fields button:not(:disabled):hover { border-color: var(--color-accent-personal); }
+.workspace-run-fields button:disabled { opacity: 0.5; cursor: default; }
+.workspace-error { margin-top: 0.5rem; color: light-dark(#963b32, #ffb3a7); font-size: 0.8rem; }
+.workspace-empty { color: var(--color-ink-muted); font-size: 0.8rem; }
+.workspace-run-history { max-height: 21rem; overflow: auto; }
+.workspace-run-history details { padding: 0.42rem 0.05rem; border-top: 1px solid var(--color-card-border); }
+.workspace-run-history summary { display: flex; align-items: center; justify-content: space-between; gap: 0.45rem; cursor: pointer; font-size: 0.8rem; }
+.workspace-run-history summary strong::before { content: '▸'; padding-right: 0.3rem; }
+.workspace-run-history details[open] summary strong::before { content: '▾'; }
+.workspace-run-history summary small, .workspace-run-history details p { display: block; color: var(--color-ink-muted); font-size: 0.7rem; }
+.workspace-run-history details p, .workspace-run-history pre { margin-top: 0.42rem; }
+.workspace-run-history pre { max-height: 12rem; overflow: auto; padding: 0.45rem; background: var(--color-card); border-radius: 0.4rem; font-size: 0.68rem; }
+
+@media (max-width: 630px) {
+  .workspace-sim-grid { grid-template-columns: minmax(0, 1fr); }
+}

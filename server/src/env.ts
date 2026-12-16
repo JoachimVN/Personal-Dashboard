@@ -27,17 +27,23 @@ export interface ServerEnv {
   dashboardPush?: { url: string; secret: string };
   /** How to reach the Raspberry Pi's `pc` CLI for the PC power card (see providers/pcControl.ts). */
   pcControl?: { kind: 'ssh'; host: string } | { kind: 'local'; command: string };
+  palworldControl?: ServerEnv['pcControl'];
+  palworldControlScript?: string;
 }
 
 /** PC_CONTROL_COMMAND (the dashboard runs on the Pi) wins over PC_CONTROL_SSH_HOST (it doesn't). */
 export function parsePcControl(): ServerEnv['pcControl'] {
-  const command = process.env.PC_CONTROL_COMMAND?.trim();
+  return parseControlTarget('PC_CONTROL_COMMAND', 'PC_CONTROL_SSH_HOST');
+}
+
+function parseControlTarget(commandVariable: string, hostVariable: string): ServerEnv['pcControl'] {
+  const command = process.env[commandVariable]?.trim();
   if (command) return { kind: 'local', command };
-  const host = process.env.PC_CONTROL_SSH_HOST?.trim();
+  const host = process.env[hostVariable]?.trim();
   if (!host) return undefined;
   // It is passed to ssh as an argument: a leading "-" would be read as an option instead.
   if (host.startsWith('-') || /\s/.test(host)) {
-    console.warn('⚠️  PC_CONTROL_SSH_HOST must be an SSH host or alias — PC controls disabled.');
+    console.warn(`⚠️  ${hostVariable} must be an SSH host or alias.`);
     return undefined;
   }
   return { kind: 'ssh', host };
@@ -235,5 +241,7 @@ export function loadEnv(): ServerEnv {
     sonarCloud: parseSonarCloud(),
     dashboardPush,
     pcControl: parsePcControl(),
+    palworldControl: parseControlTarget('PALWORLD_CONTROL_COMMAND', 'PALWORLD_CONTROL_SSH_HOST'),
+    palworldControlScript: process.platform === 'win32' ? process.env.PALWORLD_CONTROL_SCRIPT?.trim() || undefined : undefined,
   };
 }

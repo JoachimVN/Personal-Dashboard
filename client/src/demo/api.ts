@@ -3,7 +3,7 @@
 // makes has to be answered locally instead. A single window.fetch wrapper is the smallest way to
 // do that: every widget, button and drag interaction keeps calling the same real endpoints it
 // always does, completely unaware it's talking to fixtures instead of a server.
-import type { CalendarData, HueData, HueSyncData, SpotifyData, WidgetEnvelope } from '@personal-dashboard/shared';
+import type { CalendarData, DeskSessions, HueData, HueSyncData, PalworldHost, SpotifyData, WidgetEnvelope } from '@personal-dashboard/shared';
 import { buildDemoEnvelopes, spotifyNowPlayingAt } from './fixtures';
 import { calendar } from './fixtures/calendar';
 import { pcControl } from './fixtures/home';
@@ -270,6 +270,15 @@ function handleApiRoute(
 export function installDemoApi(): void {
   const now = new Date();
   const envelopes = buildDemoEnvelopes(now);
+  const desk: DeskSessions = { codex: 'idle', claude: 'idle' };
+  const palworld: PalworldHost = {
+    worlds: [
+      { id: '00000000000000000000000000000001', name: '1.0' },
+      { id: '00000000000000000000000000000002', name: 'trekant' },
+      { id: '00000000000000000000000000000003', name: 'Palpagos Islands' },
+    ],
+    job: { phase: 'idle' },
+  };
   const realFetch = window.fetch.bind(window);
 
   window.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -282,6 +291,33 @@ export function installDemoApi(): void {
       return realFetch(input, init);
     }
     if (!path.startsWith('/api/')) return realFetch(input, init);
+    if (path === '/api/palworld' && method === 'GET') return Promise.resolve(jsonResponse({ ...palworld, canHost: true }));
+    if (path === '/api/palworld/host' && method === 'POST') {
+      const { worldId, confirm } = bodyOf(init);
+      if (confirm !== 'host' || !palworld.worlds.some((world) => world.id === worldId)) {
+        return Promise.resolve(jsonResponse({ error: 'invalid-palworld-request' }, 400));
+      }
+      palworld.job = { phase: 'ready', worldId, code: 'DEMO12', canStop: true };
+      return Promise.resolve(jsonResponse({ ...palworld, canHost: true }, 202));
+    }
+    if (path === '/api/palworld/stop' && method === 'POST') {
+      const { worldId, confirm } = bodyOf(init);
+      if (confirm !== 'stop' || palworld.job.phase !== 'ready' || palworld.job.worldId !== worldId) {
+        return Promise.resolve(jsonResponse({ error: 'invalid-palworld-request' }, 400));
+      }
+      palworld.job = { phase: 'idle' };
+      return Promise.resolve(jsonResponse({ ...palworld, canHost: true }, 202));
+    }
+    if (path === '/api/desk' && method === 'GET') return Promise.resolve(jsonResponse(desk));
+    const deskAction = method === 'POST' && /^\/api\/desk\/(codex|claude)\/(start|stop)$/.exec(path);
+    if (deskAction) {
+      const tool = deskAction[1] === 'codex' ? 'codex' : 'claude';
+      const action = deskAction[2];
+      const body = bodyOf(init);
+      if (body.confirm !== action || body.tool !== tool) return Promise.resolve(jsonResponse({ error: 'invalid-desk-tool' }, 400));
+      desk[tool] = action === 'start' ? 'open' : 'idle';
+      return Promise.resolve(jsonResponse(desk));
+    }
 
     return Promise.resolve(handleApiRoute(path, method, init, envelopes));
   };

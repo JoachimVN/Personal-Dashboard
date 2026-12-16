@@ -1,18 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import { SECTION_IDS, type SectionId } from './sections/registry';
 
-export type Route = { view: 'overview' } | { view: 'section'; sectionId: SectionId; anchor?: string };
+export type Route = { view: 'overview'; jumpToGames?: boolean } | { view: 'workspaces'; tab: string } |
+  { view: 'section'; sectionId: SectionId; anchor?: string };
 
 function parseHash(): Route {
   const path = window.location.hash.replace(/^#\/?/, '');
   const [id, anchor] = path.split('/');
+  if (id === 'games' && import.meta.env.VITE_DEMO !== 'true') {
+    return anchor ? { view: 'workspaces', tab: anchor } : { view: 'overview', jumpToGames: true };
+  }
   return (SECTION_IDS as readonly string[]).includes(id)
     ? { view: 'section', sectionId: id as SectionId, anchor: anchor || undefined }
     : { view: 'overview' };
 }
 
 function routeKey(route: Route): string {
-  return route.view === 'overview' ? 'overview' : route.sectionId;
+  return route.view === 'section' ? route.sectionId : route.view;
 }
 
 /** Where each route was left, so returning to the overview lands on the card you opened
