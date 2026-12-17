@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
-import { spawn as spawnPty } from 'node-pty';
 import { aiUsageToolSchema, type AiUsageToolData, type UsageHistoryPoint } from '@personal-dashboard/shared';
 import { ProviderAuthError, type Provider } from '../../scheduler.js';
 import type { UsageHistoryStore } from '../../usageHistory.js';
@@ -325,6 +324,8 @@ export async function claudeInteractiveUsageSnapshot(signal?: AbortSignal): Prom
   const projectsDir = claudeProjectsDir();
   const sessionId = randomUUID();
   try {
+    // A mirror-only dashboard can start even when the optional native module is missing.
+    const { spawn: spawnPty } = await import('node-pty');
     const { CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY, ...cleanEnv } = process.env;
     await ensurePtySpawnHelper();
     const executable = await resolveProbeExecutable('claude');

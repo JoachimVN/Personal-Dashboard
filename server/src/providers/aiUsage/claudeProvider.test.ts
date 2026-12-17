@@ -40,4 +40,19 @@ describe('Claude refresh', () => {
       await rm(directory, { recursive: true, force: true });
     }
   });
+
+  it('loads the provider and returns an unknown quota when the native terminal cannot load', async () => {
+    vi.resetModules();
+    vi.doMock('node-pty', () => { throw new Error('native terminal unavailable'); });
+    const directory = await mkdtemp(path.join(os.tmpdir(), 'claude-native-test-'));
+    try {
+      vi.stubEnv('CLAUDE_CONFIG_DIR', directory);
+      const { claudeInteractiveUsageSnapshot: probe } = await import('./claude.js');
+      await expect(probe()).resolves.toEqual({ fiveHourStatus: 'unknown', weeklyStatus: 'unknown' });
+    } finally {
+      vi.doUnmock('node-pty');
+      vi.resetModules();
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
 });
