@@ -54,6 +54,8 @@ interface RawGame {
 }
 
 interface RawPlayerAchievement {
+  name?: string;
+  description?: string;
   apiname: string;
   achieved: number;
   unlocktime: number;
@@ -218,8 +220,8 @@ export function mergeAchievements(
     const def = schemaByName.get(a.apiname);
     return {
       apiName: a.apiname,
-      displayName: def?.displayName ?? a.apiname,
-      description: def?.description,
+      displayName: def?.displayName?.trim() || a.name?.trim() || a.apiname,
+      description: def?.description?.trim() || a.description?.trim(),
       iconUrl: def?.icon,
       unlockedAt: unixSecondsToIso(a.unlocktime),
       globalUnlockedPercent: percentByName.get(a.apiname),
@@ -546,16 +548,19 @@ async function getOrFetchAchievementSchema(
   apiKey: string,
   appId: number,
   snapshotStore: SteamSnapshotStore | undefined,
+  playerAchievements: RawPlayerAchievement[],
 ): Promise<SteamAchievementSchemaEntry[]> {
   const cached = await snapshotStore?.getAchievementSchema(appId);
-  if (cached && !isExpired(cached.fetchedAt, ACHIEVEMENT_SCHEMA_TTL_MS)) return withStableIcons(cached.data);
+  const cachedIds = new Set(cached?.data.map(({ apiName }) => apiName));
+  const hasNewUnlock = playerAchievements.some(({ achieved, apiname }) => achieved === 1 && !cachedIds.has(apiname));
+  if (cached && !hasNewUnlock && !isExpired(cached.fetchedAt, ACHIEVEMENT_SCHEMA_TTL_MS)) return withStableIcons(cached.data);
 
   try {
     const data = await steamRequest<{ game?: { availableGameStats?: { achievements?: RawSchemaAchievement[] } } }>(
       signal,
       apiKey,
       '/ISteamUserStats/GetSchemaForGame/v2/',
-      { appid: String(appId) },
+      { appid: String(appId), l: 'english' },
       'GetSchemaForGame',
     );
     const mapped: SteamAchievementSchemaEntry[] = (data.game?.availableGameStats?.achievements ?? []).map((a) => ({
@@ -623,7 +628,7 @@ async function fetchAchievements(
       signal,
       apiKey,
       '/ISteamUserStats/GetPlayerAchievements/v1/',
-      { steamid: steamId, appid: String(appId) },
+      { steamid: steamId, appid: String(appId), l: 'english' },
       'GetPlayerAchievements',
     );
     // Private profile or a game without stats both come back as `success: false` (sometimes HTTP 400,
@@ -635,7 +640,7 @@ async function fetchAchievements(
   }
   if (playerAchievements.length === 0) return null;
 
-  const schema = await getOrFetchAchievementSchema(signal, apiKey, appId, snapshotStore);
+  const schema = await getOrFetchAchievementSchema(signal, apiKey, appId, snapshotStore, playerAchievements);
   const percentages = await getOrFetchAchievementPercentages(signal, apiKey, appId, snapshotStore);
   const { unlockedCount, totalCount, recentUnlocks, rarest, nextEasiest, locked } = mergeAchievements(
     playerAchievements,
