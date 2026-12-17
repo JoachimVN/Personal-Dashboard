@@ -27,7 +27,10 @@ Each command prints one JSON line. A deploy:
 3. moves the old install to `palworld.previous` and the new one into place;
 4. restarts `games-palworld` (and `games-palworld-friends`, the copy friends reach, if it runs) and waits up to 25 s for it to be active and answer on
    `127.0.0.1:18770`. If it doesn't, it puts the previous install back, restarts that, and
-   prints the service log.
+   prints the service log;
+5. if the new install serves different routes (a new tab's `/api/...` or `.js` file), runs
+   `install_pi.py proxy`, so the dashboard forwards them instead of answering with its own 404
+   page (the "Unexpected token '<'" error in a tab). Rollback does the same.
 
 Only committed files are sent, never the working tree, and saves never leave the PC this way
 (the Pi gets those from `games-snapshots`). If `requirements.txt` changed, the deploy says so:

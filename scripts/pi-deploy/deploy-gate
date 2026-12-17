@@ -112,6 +112,34 @@ def restart(app):
     return result.returncode == 0 and healthy(app)
 
 
+def routes(folder):
+    """The API routes and page files a Palworld install's server.py serves (as install_pi.py reads them)."""
+    try:
+        source = (folder / 'server.py').read_text(encoding='utf-8')
+    except OSError:
+        return set()
+    return set(re.findall(r"'(/api/[a-z0-9/_-]+)'", source)) | set(re.findall(r"'(/[a-z0-9_-]+\.(?:js|css|json))'", source))
+
+
+def refresh_proxy(name, before, notes):
+    """The dashboard forwards only the paths listed in its config. When a deploy changes them,
+    rebuild that list (install_pi.py proxy), or new tabs reach the dashboard and get its 404 page."""
+    if name != 'palworld' or routes(ROOT / name) == before:
+        return
+    installer, python = ROOT / 'install_pi.py', ROOT / '.venv/bin/python'
+    if not installer.exists():
+        notes.append('routes changed but install_pi.py is missing: run `install_pi.py proxy` on the Pi')
+        return
+    env = dict(os.environ)
+    env.setdefault('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')
+    result = subprocess.run([str(python if python.exists() else sys.executable), str(installer), 'proxy'],
+                            cwd=ROOT, env=env, capture_output=True, text=True, check=False, timeout=120)
+    if result.returncode == 0:
+        notes.append(f'dashboard routes refreshed: {result.stdout.strip()}')
+    else:
+        notes.append(f'dashboard route refresh failed: {(result.stderr or result.stdout)[-400:]}')
+
+
 def deploy(name, commit):
     app = APPS[name]
     current, previous = ROOT / name, ROOT / f'{name}.previous'
@@ -132,6 +160,7 @@ def deploy(name, commit):
     if old_reqs is not None and (stage / 'requirements.txt').exists() and (stage / 'requirements.txt').read_bytes() != old_reqs:
         notes.append('requirements.txt changed: install it into ~/apps/private-games/.venv by hand')
     old_record = record.read_text() if record.exists() else None
+    old_routes = routes(current)
     if previous.exists():
         shutil.rmtree(previous)
     if current.exists():
@@ -141,6 +170,7 @@ def deploy(name, commit):
         record.write_text(json.dumps({'commit': commit, 'deployedAt': datetime.now(timezone.utc).isoformat(),
                                       'files': files, 'bytes': size,
                                       'previousCommit': json.loads(old_record).get('commit') if old_record else None}))
+        refresh_proxy(name, old_routes, notes)
         log(f'deployed {name} {commit} ({files} files)')
         say(ok=True, app=name, commit=commit, files=files, bytes=size, notes=notes)
         return
@@ -164,10 +194,16 @@ def rollback(name):
     if not previous.exists():
         refuse('no-previous')
     swap = ROOT / f'.{name}-swap'
+    old_routes = routes(current)
     current.rename(swap)
     previous.rename(current)
     swap.rename(previous)
     ok = restart(app)
+    notes = []
+    if ok:
+        refresh_proxy(name, old_routes, notes)
+        for note in notes:
+            log(note)
     log(f'rolled back {name} ({"healthy" if ok else "NOT healthy"})')
     say(ok=ok, app=name, rolledBack=True)
     sys.exit(0 if ok else 1)
