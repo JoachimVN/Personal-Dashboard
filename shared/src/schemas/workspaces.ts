@@ -36,6 +36,8 @@ export const workspaceProjectSchema = z.object({
   id: workspaceIdSchema,
   title: text,
   home: workspaceLinkSchema.optional(),
+  /** Avatar for the overview card, e.g. the game's art on the private app origin. */
+  icon: workspaceLinkSchema.optional(),
   tools: z.array(workspaceToolSchema).min(1).max(12),
 });
 

@@ -1,5 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import type { WorkspaceBoard, WorkspaceRun } from '@personal-dashboard/shared';
+import {
+  palworldHostResponseSchema, type PalworldHost, type WorkspaceBoard, type WorkspaceRun,
+} from '@personal-dashboard/shared';
+import { relativeTime } from '../../lib/time';
 import { ThemeToggle } from '../../components/ThemeToggle';
 import { startWorkspaceRun } from './useWorkspaces';
 import './workspaces.css';
@@ -17,30 +20,92 @@ function projectHome(project: Project) {
   return project.home ?? project.tools[0].href;
 }
 
-export function GameLinks({ board }: Readonly<{ board: WorkspaceBoard }>) {
-  const simulations = board.projects.some(({ targets }) => targets.length);
-  const pcLinks = board.desktop === 'offline' ? [] : board.projects.flatMap(({ id, tools }) => {
-    const shortcut = tools.find(({ mode }) => mode === 'local');
-    return shortcut ? [{ ...shortcut, id }] : [];
-  });
+/** Palworld hosting state for the footer card, polled while the page is visible. */
+function usePalworldHosting(enabled: boolean) {
+  const [state, setState] = useState<PalworldHost | null>(null);
+  useEffect(() => {
+    if (!enabled || import.meta.env.VITE_DEMO === 'true') return;
+    const controller = new AbortController();
+    async function poll() {
+      if (document.visibilityState === 'hidden') return;
+      try {
+        const response = await fetch('/api/palworld', { signal: controller.signal, cache: 'no-store' });
+        if (!response.ok) throw new Error('Palworld hosting is unavailable.');
+        setState(palworldHostResponseSchema.parse(await response.json()));
+      } catch {
+        if (!controller.signal.aborted) setState(null);
+      }
+    }
+    void poll();
+    const timer = window.setInterval(poll, 15_000);
+    document.addEventListener('visibilitychange', poll);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', poll);
+    };
+  }, [enabled]);
+  return state;
+}
 
+const HOSTING_PHASES = new Set(['in-game', 'ready', 'waking', 'sign-in', 'starting', 'stopping']);
+
+/** The card's one live line: hosting a world, open on the PC, or when it was last synced. */
+export function liveState(project: Project, desktop: WorkspaceBoard['desktop'], palworld: PalworldHost | null) {
+  const job = project.id === 'palworld' ? palworld?.job : undefined;
+  if (job && 'worldId' in job && HOSTING_PHASES.has(job.phase)) {
+    const world = palworld?.worlds.find(({ id }) => id === job.worldId)?.name ?? 'a world';
+    const text = job.phase === 'stopping' ? `Saving ${world}…` : job.phase === 'ready' || job.phase === 'in-game'
+      ? `Hosting ${world}` : `Opening ${world}…`;
+    return { text, active: true };
+  }
+  if (project.active || job?.phase === 'game-open') return { text: 'Open on PC', active: true };
+  if (desktop === 'offline') return { text: 'PC offline', active: false };
+  if (project.snapshot) return { text: `Synced ${relativeTime(project.snapshot.capturedAt)}`, active: false };
+  return null;
+}
+
+function Avatar({ project }: Readonly<{ project: Project }>) {
+  const [failed, setFailed] = useState(false);
+  if (project.icon && !failed) {
+    return <img className="game-card-avatar" src={project.icon} alt="" loading="lazy" onError={() => setFailed(true)} />;
+  }
+  const hue = [...project.id].reduce((sum, char) => sum + char.charCodeAt(0), 0) * 47 % 360;
+  return (
+    <span className="game-card-avatar game-card-monogram" style={{ '--avatar-hue': hue } as React.CSSProperties} aria-hidden="true">
+      {project.title.split(/\s+/).slice(0, 2).map((word) => word[0]).join('')}
+    </span>
+  );
+}
+
+export function GameLinks({ board }: Readonly<{ board: WorkspaceBoard }>) {
+  const palworld = usePalworldHosting(board.projects.some(({ id }) => id === 'palworld'));
   return (
     <nav id="game-tools" className="game-links" aria-label="Game links">
       <ul>
-        {board.projects.map((project) => (
-          <li key={project.id}>
-            <a href={projectHome(project)}>{project.title} <span aria-hidden="true">↗</span></a>
-          </li>
-        ))}
+        {board.projects.map((project) => {
+          const live = liveState(project, board.desktop, palworld);
+          const facts = project.snapshot?.facts.slice(0, 3) ?? [];
+          return (
+            <li key={project.id}>
+              <a className="game-card" href={projectHome(project)}>
+                <Avatar project={project} />
+                <span className="game-card-body">
+                  <span className="game-card-title">{project.title} <span aria-hidden="true">↗</span></span>
+                  {live && <Status active={live.active}>{live.text}</Status>}
+                  {facts.length > 0 && (
+                    <span className="game-card-facts">
+                      {facts.map(({ label, value }) => (
+                        <span key={label}><small>{label}</small>{value}</span>
+                      ))}
+                    </span>
+                  )}
+                </span>
+              </a>
+            </li>
+          );
+        })}
       </ul>
-      {(simulations || pcLinks.length > 0) && (
-        <ul className="game-links-secondary">
-          {pcLinks.map(({ id, href, label }) => (
-            <li key={id}><a href={href}>{label} (PC)</a></li>
-          ))}
-          {simulations && <li><a href="#/games/simulations">Simulations</a></li>}
-        </ul>
-      )}
     </nav>
   );
 }
