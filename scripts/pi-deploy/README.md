@@ -25,7 +25,7 @@ Each command prints one JSON line. A deploy:
    absolute paths, `..` and symlinks;
 2. copies the app's `.local/` (base names, waypoint, settings it writes itself) into it;
 3. moves the old install to `palworld.previous` and the new one into place;
-4. restarts `games-palworld` and waits up to 25 s for it to be active and answer on
+4. restarts `games-palworld` (and `games-palworld-friends`, the copy friends reach, if it runs) and waits up to 25 s for it to be active and answer on
    `127.0.0.1:18770`. If it doesn't, it puts the previous install back, restarts that, and
    prints the service log.
 

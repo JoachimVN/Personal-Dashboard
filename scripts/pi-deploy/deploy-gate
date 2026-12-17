@@ -29,7 +29,9 @@ from pathlib import Path, PurePosixPath
 
 ROOT = Path.home() / 'apps/private-games'
 APPS = {
-    'palworld': {'service': 'games-palworld.service', 'port': 18770, 'keep': ['.local']},
+    # `also`: services running the same install (the friends copy), restarted if running.
+    'palworld': {'service': 'games-palworld.service', 'port': 18770, 'keep': ['.local'],
+                 'also': ['games-palworld-friends.service']},
 }
 MAX_BUNDLE = 256 * 1024 * 1024      # compressed, read from stdin
 MAX_FILES = 512 * 1024 * 1024       # unpacked
@@ -105,6 +107,8 @@ def unpack(bundle, stage):
 
 def restart(app):
     result = systemctl('restart', app['service'])
+    for service in app.get('also', []):
+        systemctl('try-restart', service)
     return result.returncode == 0 and healthy(app)
 
 
