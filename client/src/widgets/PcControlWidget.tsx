@@ -94,7 +94,9 @@ const POWER_OPTIONS = {
 } as const;
 type OnlineAction = keyof typeof POWER_OPTIONS;
 
-function OnlineControls({ onRun }: Readonly<{ onRun: (action: OnlineAction) => void }>) {
+const COMPACT_BUTTON = 'min-h-9 rounded-lg border border-card-border px-3 text-xs font-medium transition-colors hover:bg-track';
+
+function OnlineControls({ onRun, compact = false }: Readonly<{ onRun: (action: OnlineAction) => void; compact?: boolean }>) {
   const [confirm, setConfirm] = useState<OnlineAction | null>(null);
   const cancelButton = useRef<HTMLButtonElement>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
@@ -103,6 +105,34 @@ function OnlineControls({ onRun }: Readonly<{ onRun: (action: OnlineAction) => v
     if (confirm) cancelButton.current?.focus();
     else trigger.current?.focus();
   }, [confirm]);
+
+  if (compact) {
+    return confirm ? (
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <p className="text-xs font-semibold">{POWER_OPTIONS[confirm].prompt}</p>
+        <button ref={cancelButton} type="button" className={COMPACT_BUTTON} onClick={() => setConfirm(null)}>Cancel</button>
+        <button type="button" className="min-h-9 rounded-lg bg-rose-700 px-3 text-xs font-semibold text-white hover:bg-rose-800" onClick={() => onRun(confirm)}>
+          {POWER_OPTIONS[confirm].label} PC
+        </button>
+      </div>
+    ) : (
+      <div className="flex gap-2">
+        {(['restart', 'shutdown'] as const).map((action) => (
+          <button
+            key={action}
+            type="button"
+            className={COMPACT_BUTTON}
+            onClick={(event) => {
+              trigger.current = event.currentTarget;
+              setConfirm(action);
+            }}
+          >
+            {POWER_OPTIONS[action].label}
+          </button>
+        ))}
+      </div>
+    );
+  }
 
   return (
     <>
@@ -315,7 +345,8 @@ function pcErrorFallback(entry: WidgetEnvelope<PcControlData>) {
   return <p className="text-sm text-ink-faint">Can't reach the Raspberry Pi right now.</p>;
 }
 
-export function PcControlWidget({ embedded = false }: Readonly<{ embedded?: boolean }> = {}) {
+/** `card` is the full widget with coding agents; `row` is a slim power strip (AI page). */
+export function PcControlWidget({ variant = 'card' }: Readonly<{ variant?: 'card' | 'row' }> = {}) {
   const { envelope, offline, refetch } = useWidget<PcControlData>('pc-control');
   const [actionInFlight, setActionInFlight] = useState<PcAction | 'agent' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -353,10 +384,53 @@ export function PcControlWidget({ embedded = false }: Readonly<{ embedded?: bool
     status = { title: PENDING_TEXT[actionInFlight], detail: 'Sending request through the Raspberry Pi', tone: 'busy' };
   }
 
+  const row = variant === 'row';
+  const controls = (
+    <WidgetBody envelope={envelope} offline={offline} errorFallback={pcErrorFallback}>
+      {(pc) => {
+        if (offline || envelope?.status === 'stale' || actionInFlight || pc.pendingAction || pc.state === 'booting') return null;
+        if (pc.state === 'online') return <OnlineControls onRun={run} compact={row} />;
+        return (
+          <button
+            type="button"
+            className={row
+              ? 'min-h-9 rounded-lg bg-ink px-3 text-xs font-semibold text-canvas hover:bg-ink/85'
+              : `${BUTTON} w-full bg-ink text-canvas hover:bg-ink/85`}
+            onClick={() => run('wake')}
+          >
+            Wake PC
+          </button>
+        );
+      }}
+    </WidgetBody>
+  );
+
+  if (row) {
+    return (
+      <section
+        aria-label="Desktop PC power"
+        className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-card-border bg-[light-dark(#fafaf8,#151719)] px-4 py-2"
+      >
+        <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+          <span className="text-[13px] font-semibold">Desktop PC</span>
+          {status && (
+            <>
+              <span role="status" className="inline-flex items-center gap-1.5 text-ink-muted">
+                <span aria-hidden="true" className={`size-1.5 rounded-full ${STATUS_STYLE[status.tone]}`} />
+                {status.title}
+              </span>
+              <span className="text-ink-faint">{status.detail}</span>
+            </>
+          )}
+        </p>
+        <div className="empty:hidden">{controls}</div>
+        {error && <p role="alert" className="basis-full text-xs text-[light-dark(#be123c,#fda4af)]">{error}</p>}
+      </section>
+    );
+  }
+
   return (
-    <section className={embedded
-      ? 'grid items-center gap-x-5 gap-y-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,15.5rem)] sm:px-5'
-      : 'rounded-[0.875rem] border border-card-border bg-[light-dark(#fafaf8,#151719)] p-4 sm:p-5'}>
+    <section className="rounded-[0.875rem] border border-card-border bg-[light-dark(#fafaf8,#151719)] p-4 sm:p-5">
       <header className="min-w-0">
         <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
           <h2 className="text-[15px] font-semibold">Desktop PC</h2>
@@ -369,23 +443,11 @@ export function PcControlWidget({ embedded = false }: Readonly<{ embedded?: bool
         </div>
         {status && <p className="mt-0.5 break-words text-xs leading-5 text-ink-muted">{status.detail}</p>}
       </header>
-      <div className={embedded ? 'empty:hidden' : 'mt-4 empty:hidden'}>
-        <WidgetBody envelope={envelope} offline={offline} errorFallback={pcErrorFallback}>
-          {(pc) => {
-            if (offline || envelope?.status === 'stale' || actionInFlight || pc.pendingAction || pc.state === 'booting') return null;
-            if (pc.state === 'online') return <OnlineControls onRun={run} />;
-            return (
-              <button type="button" className={`${BUTTON} w-full bg-ink text-canvas hover:bg-ink/85`} onClick={() => run('wake')}>
-                Wake PC
-              </button>
-            );
-          }}
-        </WidgetBody>
-      </div>
-      {!embedded && !offline && envelope?.status === 'ready' && data?.agents && (
+      <div className="mt-4 empty:hidden">{controls}</div>
+      {!offline && envelope?.status === 'ready' && data?.agents && (
         <AgentsSection agents={data.agents} now={now} busy={actionInFlight !== null || data.pendingAction !== null} onRun={runAgent} />
       )}
-      {error && <p role="alert" className={`${embedded ? 'sm:col-span-2' : 'mt-3'} text-xs text-[light-dark(#be123c,#fda4af)]`}>{error}</p>}
+      {error && <p role="alert" className="mt-3 text-xs text-[light-dark(#be123c,#fda4af)]">{error}</p>}
     </section>
   );
 }

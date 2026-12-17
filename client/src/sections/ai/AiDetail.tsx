@@ -1,10 +1,10 @@
-import type { AiUsageToolData } from '@personal-dashboard/shared';
+import type { AiUsageToolData, DeskTool } from '@personal-dashboard/shared';
 import { motion } from 'motion/react';
 import { relativeTime } from '../../lib/time';
 import { formatCompactNumber } from '../../lib/format';
 import { useWidget } from '../../useWidget';
 import { isWidgetDisabled, StaleBadge, WidgetBody, WidgetShell } from '../../components/WidgetCard';
-import { AiWorkspace } from './AiWorkspace';
+import { AiWorkspace, DeskSessionStrip, useDeskSessions, type DeskSessionsState } from './AiWorkspace';
 import { FIVE_HOUR_MS, UsageMeter, WEEKLY_MS, ZeroUsageMeter } from './UsageMeter';
 import { UsageHistoryChart } from './UsageHistoryChart';
 import { AuthRequiredNote } from './AuthRequiredNote';
@@ -60,8 +60,12 @@ function ToolCard({
   modelColor,
   iconColor = color,
   icon: Icon,
+  desk,
+  sessions,
 }: Readonly<{
   id: string;
+  desk: DeskTool;
+  sessions: DeskSessionsState;
   label: string;
   color: string;
   fastColor: string;
@@ -70,8 +74,7 @@ function ToolCard({
   icon: React.ComponentType<ToolIconProps>;
 }>) {
   const { envelope, offline, refresh, refreshing } = useWidget<AiUsageToolData>(id);
-
-  if (isWidgetDisabled(envelope)) return null;
+  const usageDisabled = isWidgetDisabled(envelope);
 
   return (
     <motion.div
@@ -83,13 +86,17 @@ function ToolCard({
       <WidgetShell
         title={label}
         icon={<Icon className="h-3.5 w-3.5 shrink-0" style={{ color: iconColor }} />}
-        badge={
+        badge={usageDisabled ? undefined : (
           <div className="flex items-center gap-2">
             <StaleBadge envelope={envelope} />
             <UsageRefreshButton label={label} refreshing={refreshing} onRefresh={refresh} />
           </div>
-        }
+        )}
       >
+        <DeskSessionStrip tool={desk} label={label} desk={sessions} />
+        {usageDisabled ? (
+          <p className="text-xs text-ink-faint">Usage isn’t tracked on this machine.</p>
+        ) : (<>
         <AuthRequiredNote envelope={envelope} />
         <WidgetBody envelope={envelope} offline={offline}>
         {(data) =>
@@ -165,18 +172,23 @@ function ToolCard({
           )
         }
         </WidgetBody>
+        </>)}
       </WidgetShell>
     </motion.div>
   );
 }
 
 export function AiDetail() {
+  const sessions = useDeskSessions();
   return (
     <div>
       <AiWorkspace />
-      <DetailSectionHeading title="Usage by tool" detail="Context usage is read locally. Account quota updates on a slower cadence." />
+      <DetailSectionHeading
+        title="Usage by tool"
+        detail="Sessions run on the PC through the Pi. Account quota updates on a slower cadence."
+      />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {AI_TOOLS.map((tool) => <ToolCard key={tool.id} {...tool} />)}
+        {AI_TOOLS.map((tool) => <ToolCard key={tool.id} {...tool} sessions={sessions} />)}
       </div>
       <DetailSectionHeading title="AI news" detail="Official OpenAI and Anthropic announcements, polled every 30 minutes." />
       <AiNews scrollable />

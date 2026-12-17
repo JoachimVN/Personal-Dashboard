@@ -8,6 +8,7 @@ import { ClaudeIcon, OpenAiIcon } from './ToolIcons';
 export const AI_TOOLS = [
   {
     id: 'ai-usage-claude',
+    desk: 'claude',
     label: 'Claude Code',
     color: 'var(--color-claude)',
     fastColor: 'var(--color-claude-fast)',
@@ -16,6 +17,7 @@ export const AI_TOOLS = [
   },
   {
     id: 'ai-usage-codex',
+    desk: 'codex',
     label: 'Codex',
     color: 'var(--color-codex)',
     fastColor: 'var(--color-codex-fast)',

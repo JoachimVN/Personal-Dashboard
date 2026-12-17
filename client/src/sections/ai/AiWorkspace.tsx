@@ -1,28 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { deskSessionsSchema, type DeskAction, type DeskSessions, type DeskTool } from '@personal-dashboard/shared';
 import { PcControlWidget } from '../../widgets/PcControlWidget';
-import { ClaudeIcon, OpenAiIcon } from './ToolIcons';
 import './workspace.css';
 
-const TOOLS = [
-  { id: 'codex', label: 'Codex', icon: OpenAiIcon },
-  { id: 'claude', label: 'Claude Code', icon: ClaudeIcon },
-] as const;
-
 const SESSION_TEXT: Record<DeskSessions[DeskTool], string> = {
-  idle: 'Idle',
+  idle: 'No session',
   starting: 'Connecting to the PC…',
   open: 'Session open',
   stopping: 'Stopping…',
   ended: 'Session ended',
 };
 
-export function AiWorkspace() {
+type DeskRequest = { tool: DeskTool; action: DeskAction };
+
+/** Desk session state for both tools, polled while the page is visible and paused during a request. */
+export function useDeskSessions() {
   const [sessions, setSessions] = useState<DeskSessions | null | undefined>(undefined);
-  const [request, setRequest] = useState<{ tool: DeskTool; action: DeskAction } | null>(null);
-  const [confirmStop, setConfirmStop] = useState<DeskTool | null>(null);
-  const [copied, setCopied] = useState<DeskTool | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [request, setRequest] = useState<DeskRequest | null>(null);
+  const [error, setError] = useState<{ tool: DeskTool; text: string } | null>(null);
 
   useEffect(() => {
     if (request) return;
@@ -53,8 +48,7 @@ export function AiWorkspace() {
     };
   }, [request]);
 
-  async function run(tool: DeskTool, action: DeskAction, label: string) {
-    setConfirmStop(null);
+  const run = useCallback(async (tool: DeskTool, action: DeskAction, label: string) => {
     setRequest({ tool, action });
     setError(null);
     try {
@@ -67,22 +61,97 @@ export function AiWorkspace() {
       const body: unknown = await response.json();
       setSessions(body === null ? null : deskSessionsSchema.parse(body));
     } catch {
-      setError(`Couldn’t ${action} ${label}.`);
+      setError({ tool, text: `Couldn’t ${action} ${label}.` });
     } finally {
       setRequest(null);
     }
-  }
+  }, []);
 
-  async function copy(tool: DeskTool) {
-    setError(null);
+  return { sessions, request, error, run };
+}
+
+export type DeskSessionsState = ReturnType<typeof useDeskSessions>;
+
+/** One tool's desk session: its state, the Pi command, and start/stop. Sits inside the tool's usage card. */
+export function DeskSessionStrip({ tool, label, desk }: Readonly<{ tool: DeskTool; label: string; desk: DeskSessionsState }>) {
+  const { sessions, request, error, run } = desk;
+  const [confirmStop, setConfirmStop] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState(false);
+  const state = request?.tool === tool ? (request.action === 'start' ? 'starting' : 'stopping') : sessions?.[tool];
+  const canStop = state === 'open' || state === 'starting';
+
+  async function copy() {
     try {
       await navigator.clipboard.writeText(`desk ${tool}`);
-      setCopied(tool);
+      setCopied(true);
+      setCopyError(false);
     } catch {
-      setError(`Run desk ${tool} in the Pi terminal.`);
+      setCopyError(true);
     }
   }
 
+  const note = error?.tool === tool ? error.text
+    : copyError ? `Run desk ${tool} in the Pi terminal.`
+      : sessions === null ? 'Direct controls are unavailable. Run the command in the Pi terminal.' : null;
+
+  return (
+    <div className="ai-session">
+      <div className="ai-session-row">
+        <p role="status" className="ai-session-state" data-state={state}>
+          <span aria-hidden="true" />
+          {state ? SESSION_TEXT[state] : sessions === undefined ? 'Checking session…' : 'Status unavailable'}
+        </p>
+        <div className="ai-session-actions">
+          {confirmStop && canStop ? (
+            <>
+              <button type="button" autoFocus className="ai-session-button" onClick={() => setConfirmStop(false)}>Cancel</button>
+              <button
+                type="button"
+                className="ai-session-button ai-session-button--danger"
+                onClick={() => { setConfirmStop(false); void run(tool, 'stop', label); }}
+              >
+                Stop {label}
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="ai-session-button ai-session-command" aria-label={`Copy desk ${tool} command`} onClick={() => void copy()}>
+                <code>desk {tool}</code>
+                <span role="status">{copied ? 'Copied' : 'Copy'}</span>
+              </button>
+              {canStop ? (
+                <button
+                  type="button"
+                  className="ai-session-button"
+                  aria-label={`Review stop for ${label}`}
+                  disabled={request !== null}
+                  onClick={() => setConfirmStop(true)}
+                >
+                  Stop
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="ai-session-button ai-session-button--primary"
+                  aria-label={`Start ${label}`}
+                  disabled={(state !== 'idle' && state !== 'ended') || request !== null}
+                  onClick={() => void run(tool, 'start', label)}
+                >
+                  Start
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+      {note && <p className="ai-session-note" role={error?.tool === tool ? 'alert' : undefined}>{note}</p>}
+    </div>
+  );
+}
+
+/** Page heading plus a slim PC power row. Tool sessions live in each tool's usage card. */
+export function AiWorkspace() {
   return (
     <section aria-labelledby="ai-workspace-title" className="ai-workspace">
       <header className="ai-workspace-heading">
@@ -91,63 +160,7 @@ export function AiWorkspace() {
           Open Pi terminal <span aria-hidden>↗</span>
         </a>
       </header>
-      <div className="ai-desk-board">
-        <PcControlWidget embedded />
-        <div className="ai-desk-rows">
-          {TOOLS.map(({ id, label, icon: Icon }) => {
-            const state = request?.tool === id ? (request.action === 'start' ? 'starting' : 'stopping') : sessions?.[id];
-            const canStop = state === 'open' || state === 'starting';
-            return (
-              <div className="ai-desk-row" key={id}>
-                <div className="ai-desk-tool">
-                  <Icon className={`size-5 shrink-0 ${id === 'claude' ? 'text-claude' : 'text-openai-mark'}`} />
-                  <div className="min-w-0">
-                    <h2>{label}</h2>
-                    <p role="status" className="ai-desk-state" data-state={state}>
-                      {state ? SESSION_TEXT[state] : sessions === undefined ? 'Checking session…' : 'Status unavailable'}
-                    </p>
-                  </div>
-                </div>
-                <div className="ai-desk-actions">
-                  {confirmStop === id && canStop ? (
-                    <>
-                      <button type="button" autoFocus className="ai-desk-command" onClick={() => setConfirmStop(null)}>Cancel</button>
-                      <button type="button" className="ai-desk-stop-confirm" onClick={() => void run(id, 'stop', label)}>Stop {label}</button>
-                    </>
-                  ) : (
-                    <>
-                      <button type="button" className="ai-desk-command" aria-label={`Copy desk ${id} command`} onClick={() => void copy(id)}>
-                        <code>desk {id}</code>
-                        <span role="status">{copied === id ? 'Copied' : 'Copy'}</span>
-                      </button>
-                      {canStop ? (
-                        <button type="button" className="ai-desk-stop" aria-label={`Review stop for ${label}`} disabled={request !== null} onClick={() => setConfirmStop(id)}>
-                          Stop
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="ai-desk-start"
-                          aria-label={`Start ${label}`}
-                          disabled={(state !== 'idle' && state !== 'ended') || request !== null}
-                          onClick={() => void run(id, 'start', label)}
-                        >
-                          Start
-                        </button>
-                      )}
-                    </>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-        {(error || sessions === null) && (
-          <p className="ai-desk-note" role={error ? 'alert' : undefined}>
-            {error ?? 'Direct controls are unavailable. You can still run either command in the Pi terminal.'}
-          </p>
-        )}
-      </div>
+      <PcControlWidget variant="row" />
     </section>
   );
 }
