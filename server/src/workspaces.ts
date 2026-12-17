@@ -150,11 +150,11 @@ export function createWorkspacesRouter(config: Config) {
     const desktop = desktopState();
     const board: WorkspaceBoard = {
       desktop: desktop.status,
-      projects: config.projects.map(({ id, title, home, tools, snapshotFile, targets }) => {
+      projects: config.projects.map(({ id, title, home, icon, tools, snapshotFile, targets }) => {
         const snapshot = read(snapshotFile, workspaceSnapshotSchema);
         const active = desktop.active.includes(id);
         return {
-          id, title, home, tools, active, snapshot,
+          id, title, home, icon, tools, active, snapshot,
           available: Boolean(snapshot || tools.some(({ mode }) => mode === 'always')),
           targets: targets.map(({ id }) => ({ id, ready: id === 'pi' || desktop.status === 'online' })),
         };

@@ -8,6 +8,7 @@ $dataDir = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'se
 $catalogue = Join-Path $dataDir 'palworld-worlds.json'
 $jobPath = Join-Path $dataDir 'palworld-host-job.json'
 $taskName = 'Personal Dashboard - Palworld Host'
+. (Join-Path $PSScriptRoot 'windows-world.ps1')
 
 function Read-Job {
   if (!(Test-Path -LiteralPath $jobPath -PathType Leaf)) { return $null }
@@ -43,7 +44,7 @@ function Get-JobGame($Job) {
   } catch {}
 }
 
-function Get-JobStatus {
+function Get-DashboardJobStatus {
   $job = Read-Job
   if (!$job -or $job.phase -eq 'idle') { return @{ phase = 'idle' } }
   $game = Get-JobGame $job
@@ -72,6 +73,21 @@ function Get-JobStatus {
   return @{ phase = $job.phase; worldId = $job.worldId; reason = $job.reason }
 }
 
+# The dashboard's own job, corrected by what the game is doing: a world opened in-game shows as
+# hosted, so it can't be hosted a second time from the dashboard.
+function Get-JobStatus {
+  $status = Get-DashboardJobStatus
+  $detect = $status.phase -in 'idle', 'ready' -or ($status.phase -eq 'failed' -and !$status.canStop)
+  if (!$detect) { return $status }
+  $running = Get-PalworldRunningWorld $worlds
+  if (!$running) { return $status }
+  if ($running.WorldId -and $running.WorldId -ne $status.worldId -or ($running.WorldId -and $status.phase -ne 'ready')) {
+    return @{ phase = 'in-game'; worldId = $running.WorldId }
+  }
+  if ($status.phase -eq 'idle') { return @{ phase = 'game-open' } }
+  return $status
+}
+
 function Send-Status($Worlds) {
   [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
   @{ worlds = @($Worlds); job = (Get-JobStatus) } | ConvertTo-Json -Depth 6 -Compress
@@ -86,7 +102,8 @@ if ($Action -eq 'status') { Send-Status $worlds; return }
 
 if ($Action -eq 'host') {
   $current = Get-JobStatus
-  if ($current.phase -notin 'idle', 'failed') { Send-Status $worlds; return }
+  $sameWorld = $current.phase -eq 'in-game' -and $current.worldId -eq $WorldId
+  if ($current.phase -notin 'idle', 'failed', 'game-open' -and !$sameWorld) { Send-Status $worlds; return }
   if (!($worlds | Where-Object id -EQ $WorldId)) { throw 'Unknown Palworld world.' }
   $script:requestedAt = [DateTimeOffset]::UtcNow.ToString('o')
   Write-Job 'sign-in'

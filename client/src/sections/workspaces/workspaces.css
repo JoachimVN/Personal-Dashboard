@@ -1,19 +1,25 @@
-.game-links {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 0.55rem 1.5rem;
-  margin-top: 1.65rem;
-  padding: 0 0.25rem;
-  scroll-margin: 1rem;
+.game-links { margin-top: 1.65rem; scroll-margin: 1rem; }
+.game-links > ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 0.6rem; }
+.game-card {
+  display: flex; align-items: center; gap: 0.8rem; height: 100%;
+  padding: 0.7rem 0.85rem; border: 1px solid var(--color-card-border); border-radius: 0.85rem;
+  background: light-dark(rgb(255 255 255 / 0.55), rgb(21 23 25 / 0.55)); color: var(--color-ink);
+  transition: background-color 150ms, border-color 150ms;
 }
-
-.game-links ul { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem 1.25rem; }
-.game-links a { color: var(--color-ink); font-size: 0.86rem; font-weight: 620; }
-.game-links a:hover, .workspace-back:hover { text-decoration: underline; text-underline-offset: 0.22rem; }
-.game-links a span { color: var(--color-ink-faint); font-size: 0.72rem; }
-.game-links-secondary a { color: var(--color-ink-muted); font-size: 0.76rem; font-weight: 500; }
+.game-card:hover { border-color: var(--color-ink-faint); background: light-dark(rgb(255 255 255 / 0.8), rgb(28 30 34 / 0.8)); }
+.game-card-avatar { flex: none; width: 2.6rem; height: 2.6rem; border-radius: 0.65rem; object-fit: cover; background: var(--color-track); }
+.game-card-monogram {
+  display: grid; place-items: center; font-size: 0.9rem; font-weight: 700; letter-spacing: -0.02em;
+  background: light-dark(hsl(var(--avatar-hue) 55% 88%), hsl(var(--avatar-hue) 35% 22%));
+  color: light-dark(hsl(var(--avatar-hue) 50% 28%), hsl(var(--avatar-hue) 60% 82%));
+}
+.game-card-body { display: grid; min-width: 0; gap: 0.15rem; }
+.game-card-title { font-size: 0.88rem; font-weight: 650; }
+.game-card-title span { color: var(--color-ink-faint); font-size: 0.72rem; }
+.game-card-facts { display: flex; flex-wrap: wrap; gap: 0.1rem 0.85rem; margin-top: 0.15rem; font-size: 0.76rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.game-card-facts span { display: inline-flex; align-items: baseline; gap: 0.3rem; min-width: 0; }
+.game-card-facts small { color: var(--color-ink-faint); font-size: 0.68rem; font-weight: 500; }
+.workspace-back:hover { text-decoration: underline; text-underline-offset: 0.22rem; }
 
 .workspace-sim { width: 100%; max-width: 52rem; margin-inline: auto; }
 .workspace-sim-header, .workspace-sim-title { display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; }

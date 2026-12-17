@@ -59,8 +59,11 @@ export function createPalworldRouter(run: PcRunner | undefined, catalogue?: stri
       if (!current.worlds.some((world) => world.id === id.data)) {
         return res.status(404).json({ error: 'unknown-palworld-world' });
       }
-      if (current.job.phase !== 'idle' && current.job.phase !== 'failed') {
-        if (current.job.worldId === id.data) return res.json({ ...current, canHost: true });
+      const hostable = current.job.phase === 'idle' || current.job.phase === 'failed' || current.job.phase === 'game-open' ||
+        // Hosting the world that is already open in-game only reads its invite code.
+        (current.job.phase === 'in-game' && current.job.worldId === id.data);
+      if (!hostable) {
+        if ('worldId' in current.job && current.job.worldId === id.data) return res.json({ ...current, canHost: true });
         return res.status(409).json({ error: 'palworld-session-active' });
       }
       if (current.job.phase === 'failed' && current.job.canStop && current.job.worldId !== id.data) {

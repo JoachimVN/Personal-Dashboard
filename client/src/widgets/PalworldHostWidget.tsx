@@ -3,6 +3,8 @@ import { palworldHostResponseSchema, type PalworldHost } from '@personal-dashboa
 
 const PHASE_LABEL = {
   idle: '',
+  'game-open': 'Palworld is open on the PC without a world loaded.',
+  'in-game': 'Open in the game on the PC. Get the invite code to share it.',
   waking: 'Waking the PC…',
   'sign-in': 'Waiting for Windows sign-in…',
   starting: 'Opening the world…',
@@ -70,8 +72,8 @@ export function PalworldHostWidget() {
 
   const job = state?.job;
   const canStop = (job?.phase === 'ready' || job?.phase === 'failed') && job.canStop;
-  const activeWorld = job && job.phase !== 'idle' && (job.phase !== 'failed' || canStop) ? job.worldId : undefined;
-  const busy = Boolean(job && !['idle', 'ready', 'failed'].includes(job.phase));
+  const activeWorld = job && 'worldId' in job && (job.phase !== 'failed' || canStop) ? job.worldId : undefined;
+  const busy = Boolean(job && !['idle', 'ready', 'failed', 'game-open', 'in-game'].includes(job.phase));
   const worlds = state?.worlds ?? [];
   const selected = activeWorld
     ?? worlds.find((world) => world.id === selectedId)?.id
@@ -139,7 +141,7 @@ export function PalworldHostWidget() {
             disabled={!selected || !available || Boolean(submitting) || busy}
             onClick={() => void requestSession('host')}
           >
-            Host Palworld
+            {job?.phase === 'in-game' ? 'Get invite code' : 'Host Palworld'}
           </button>
         )}
       </div>
