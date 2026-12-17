@@ -4,6 +4,10 @@ export const palworldWorldIdSchema = z.string().regex(/^[0-9a-fA-F]{32}$/);
 export const palworldWorldsSchema = z.array(z.object({ id: palworldWorldIdSchema, name: z.string().trim().min(1).max(120) }));
 const job = z.discriminatedUnion('phase', [
   z.object({ phase: z.literal('idle') }),
+  // Palworld is open on the PC without a world loaded (title screen, or a friend's world).
+  z.object({ phase: z.literal('game-open') }),
+  // A world opened in the game itself, not by the dashboard, so there is no invite code yet.
+  z.object({ phase: z.literal('in-game'), worldId: palworldWorldIdSchema }),
   z.object({ phase: z.enum(['waking', 'sign-in', 'starting', 'stopping']), worldId: palworldWorldIdSchema }),
   z.object({
     phase: z.literal('failed'),

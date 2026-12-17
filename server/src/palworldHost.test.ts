@@ -101,4 +101,38 @@ describe('Palworld co-op hosting', () => {
     });
     expect(run.mock.calls).toEqual([[['status']], [['stop', TREKANT]]]);
   });
+
+  it('refuses to host a second world while one is open in the game itself', async () => {
+    const job = { phase: 'in-game', worldId: TREKANT };
+    const run = vi.fn<PcRunner>().mockResolvedValue({ code: 0, stdout: JSON.stringify({ worlds, job }) });
+    await withRouter(run, async (url) => {
+      expect((await host(url, OTHER)).status).toBe(409);
+      expect((await stop(url, TREKANT)).status).toBe(409);
+    });
+    expect(run.mock.calls).toEqual([[['status']], [['status']]]);
+  });
+
+  it('asks the PC for the invite code of the world already open in-game', async () => {
+    const run = vi.fn<PcRunner>().mockImplementation(async ([verb]) => ({
+      code: 0,
+      stdout: JSON.stringify({
+        worlds, job: verb === 'status' ? { phase: 'in-game', worldId: TREKANT } : { phase: 'sign-in', worldId: TREKANT },
+      }),
+    }));
+    await withRouter(run, async (url) => {
+      expect((await host(url, TREKANT)).status).toBe(202);
+    });
+    expect(run.mock.calls).toEqual([[['status']], [['host', TREKANT]]]);
+  });
+
+  it('hosts from the title screen when the game is open without a world', async () => {
+    const run = vi.fn<PcRunner>().mockImplementation(async ([verb]) => ({
+      code: 0,
+      stdout: JSON.stringify({ worlds, job: verb === 'status' ? { phase: 'game-open' } : { phase: 'sign-in', worldId: OTHER } }),
+    }));
+    await withRouter(run, async (url) => {
+      expect((await host(url, OTHER)).status).toBe(202);
+    });
+    expect(run.mock.calls).toEqual([[['status']], [['host', OTHER]]]);
+  });
 });
