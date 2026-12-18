@@ -6,7 +6,7 @@ import { lastJsonLine, type PcRunner } from './providers/pcControl.js';
 
 export function createWindowsPalworldRunner(script: string): PcRunner {
   return (args, signal) => new Promise((resolve) => {
-    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', script, ...args], {
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, ...args], {
       signal, timeout: 25_000, windowsHide: true,
     }, (error, stdout) => {
       resolve({ stdout: String(stdout), code: error ? typeof error.code === 'number' ? error.code : null : 0 });
@@ -58,7 +58,7 @@ export function createPalworldRouter(run: PcRunner | undefined, catalogue?: stri
       const current = await control(['status']);
       if (!current) return res.status(503).json({ error: 'palworld-unavailable' });
       if (current.canHost === false) return res.status(404).json({ error: 'palworld-not-configured' });
-      if (!current.worlds.some((world) => world.id === id.data)) {
+      if (!inviteOnly && !current.worlds.some((world) => world.id === id.data)) {
         return res.status(404).json({ error: 'unknown-palworld-world' });
       }
       if (inviteOnly && (current.job.phase !== 'in-game' || current.job.worldId !== id.data)) {

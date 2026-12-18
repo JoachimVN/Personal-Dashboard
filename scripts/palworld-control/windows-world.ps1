@@ -31,8 +31,8 @@ function Test-PalworldReadyJob($Job, [string]$Loaded, $Session, [DateTimeOffset]
   $ready = if ($Job.readyAt) { [DateTimeOffset]::Parse($Job.readyAt) }
   if (!$Loaded) { return [bool](!$Job.sessionId -and $ready -and ($Now - $ready).TotalSeconds -lt 90) }
   if ($Loaded -ne $Job.worldId) { return $false }
+  if ($Job.sessionId) { return [bool]($Session -and $Job.sessionId -eq $Session.id) }
   if (!$Session) { return $true }
-  if ($Job.sessionId) { return $Job.sessionId -eq $Session.id }
   if (!$ready) { return $false }
   # A newly opened world can expose its invite before the first autosave is observed.
   $started = [DateTimeOffset]::FromUnixTimeSeconds([long][Math]::Floor($Session.started_at))

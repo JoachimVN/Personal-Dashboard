@@ -142,6 +142,21 @@ describe('Palworld co-op hosting', () => {
     expect(run.mock.calls).toEqual([[['status']]]);
   });
 
+  it('can read an invite for the observed world before it is in the hosting catalogue', async () => {
+    const run = vi.fn<PcRunner>().mockImplementation(async ([verb]) => ({
+      code: 0,
+      stdout: JSON.stringify({
+        worlds: [], job: { phase: verb === 'status' ? 'in-game' : 'starting', worldId: TREKANT },
+      }),
+    }));
+    await withRouter(run, async (url) => {
+      expect((await host(url, OTHER, 'invite')).status).toBe(409);
+      expect((await host(url, TREKANT, 'invite')).status).toBe(202);
+      expect((await host(url, TREKANT)).status).toBe(404);
+    });
+    expect(run.mock.calls).toEqual([[['status']], [['status']], [['invite', TREKANT]], [['status']]]);
+  });
+
   it('shares a validated live roster and invite when the host controls are disabled', async () => {
     const session = { id: 1, started_at: 1000, ended_at: null, saved_at: 1030,
       players: [{ id: OTHER, name: 'Guest', joined_at: 1030 }], events: [] };

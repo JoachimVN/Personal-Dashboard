@@ -32,6 +32,7 @@ function Write-Job([string]$Phase, [string]$Reason = '', $Game = $null, [string]
     $data.code = $Code
     $data.readyAt = [DateTimeOffset]::UtcNow.ToString('o')
   }
+  $null = [IO.Directory]::CreateDirectory($dataDir)
   $temp = "$jobPath.$PID.tmp"
   [IO.File]::WriteAllText($temp, ($data | ConvertTo-Json -Compress), [Text.UTF8Encoding]::new($false))
   if ([IO.File]::Exists($jobPath)) {
@@ -134,7 +135,7 @@ if ($Action -in 'host', 'invite') {
   $sameWorld = $current.phase -eq 'in-game' -and $current.worldId -eq $WorldId
   if ($Action -eq 'invite' -and !$sameWorld) { Send-Status $worlds; return }
   if ($current.phase -notin 'idle', 'failed', 'game-open' -and !$sameWorld) { Send-Status $worlds; return }
-  if (!($worlds | Where-Object id -EQ $WorldId)) { throw 'Unknown Palworld world.' }
+  if (!$sameWorld -and !($worlds | Where-Object id -EQ $WorldId)) { throw 'Unknown Palworld world.' }
   $script:requestedAt = [DateTimeOffset]::UtcNow.ToString('o')
   $script:inviteOnly = $sameWorld
   $script:trackedSession = $current.session.id
@@ -185,8 +186,10 @@ if ($job.phase -eq 'stop-requested') {
 }
 if ([DateTimeOffset]::Parse($script:requestedAt).AddMinutes(30) -lt [DateTimeOffset]::UtcNow) { Write-Job 'failed' 'request-expired'; return }
 $matches = @($worlds | Where-Object id -EQ $WorldId)
-if ($matches.Count -ne 1 -or @($worlds | Where-Object name -EQ $matches[0].name).Count -ne 1 -or
-    @($worlds | Where-Object id -Like ($WorldId.Substring(0, 4) + '*')).Count -ne 1) {
+$prefix = $WorldId.Substring(0, 4) + '*'
+$conflicts = @($worlds | Where-Object { $_.id -ne $WorldId -and $_.id -like $prefix })
+if ($conflicts.Count -or (!$script:inviteOnly -and
+    ($matches.Count -ne 1 -or @($worlds | Where-Object name -EQ $matches[0].name).Count -ne 1))) {
   Write-Job 'failed' 'world-ambiguous'
   return
 }
@@ -197,6 +200,10 @@ try {
   if ($script:inviteOnly) {
     $game = Get-JobGame $job
     if (!$game) { throw 'screen-unrecognized' }
+    if ($script:trackedSession) {
+      $tracked = Get-PalworldToolsCoop
+      if ($tracked.world -ne $WorldId -or $tracked.session.id -ne $script:trackedSession) { throw 'screen-unrecognized' }
+    }
     $launch = @{ Process = $game; AlreadyOpen = $true }
   } else { $launch = Start-PalworldGame }
   Write-Job 'starting' '' $launch.Process

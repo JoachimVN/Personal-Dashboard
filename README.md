@@ -220,7 +220,7 @@ npm test            # vitest (scheduler/cache behavior)
 
 ### Palworld co-op
 
-Run Palworld Tools on the Windows host to keep the session log active. The Windows hosting worker reads its current co-op session from the loopback listener on port 8765 or 8770. Set `PALWORLD_TOOLS_PORT` in the worker's environment if it listens on another port. The Palworld widget shows the active world's invite code, uptime and autosave-based player activity. The World tab in Palworld Tools keeps the longer session history.
+Run Palworld Tools on the Windows host to keep the session log active. The Windows hosting worker reads its current co-op session from the loopback listener on port 8765 or 8770. Set `PALWORLD_TOOLS_PORT` in the worker's environment if it listens on another port. The Palworld widget shows the active world's invite code, uptime and autosave-based player activity. For a world opened in-game, **Get invite code** reads the Options menu even if the world is missing from the hosting catalogue. The World tab in Palworld Tools keeps the longer session history.
 
 The existing scheduled task runs the invite menu reader in the interactive Windows session. If the task uses a copied worker, update its script directory with the matching `windows-host.ps1`, `windows-world.ps1`, `windows-game.ps1` and `windows-menu.ps1`. Custom `PALWORLD_CONTROL_COMMAND` wrappers should forward `invite WORLD_ID` to `windows-host.ps1 -Action invite -WorldId WORLD_ID` alongside the existing `status`, `host` and `stop` commands. The invite command only reads from the already-open world.
 
