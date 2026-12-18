@@ -36,7 +36,7 @@ export function createPalworldRouter(run: PcRunner | undefined, catalogue?: stri
 
   router.get('/', async (_req, res) => {
     const state = await control(['status']);
-    if (state) return res.json({ ...state, canHost: true });
+    if (state) return res.json({ ...state, canHost: state.canHost !== false });
     try {
       const worlds = catalogue ? palworldWorldsSchema.parse(JSON.parse(await readFile(catalogue, 'utf8'))) : [];
       res.json({ worlds, job: { phase: 'idle' }, canHost: false });
@@ -47,7 +47,8 @@ export function createPalworldRouter(run: PcRunner | undefined, catalogue?: stri
 
   router.post('/host', async (req, res) => {
     const id = palworldWorldIdSchema.safeParse(req.body?.worldId);
-    if (!id.success || req.body?.confirm !== 'host') {
+    const inviteOnly = req.body?.confirm === 'invite';
+    if (!id.success || (!inviteOnly && req.body?.confirm !== 'host')) {
       return res.status(400).json({ error: 'invalid-palworld-request' });
     }
     if (!run) return res.status(404).json({ error: 'palworld-not-configured' });
@@ -56,8 +57,13 @@ export function createPalworldRouter(run: PcRunner | undefined, catalogue?: stri
     try {
       const current = await control(['status']);
       if (!current) return res.status(503).json({ error: 'palworld-unavailable' });
+      if (current.canHost === false) return res.status(404).json({ error: 'palworld-not-configured' });
       if (!current.worlds.some((world) => world.id === id.data)) {
         return res.status(404).json({ error: 'unknown-palworld-world' });
+      }
+      if (inviteOnly && (current.job.phase !== 'in-game' || current.job.worldId !== id.data)) {
+        if (current.job.phase === 'ready' && current.job.worldId === id.data) return res.json({ ...current, canHost: true });
+        return res.status(409).json({ error: 'palworld-session-inactive' });
       }
       const hostable = current.job.phase === 'idle' || current.job.phase === 'failed' || current.job.phase === 'game-open' ||
         // Hosting the world that is already open in-game only reads its invite code.
@@ -69,7 +75,7 @@ export function createPalworldRouter(run: PcRunner | undefined, catalogue?: stri
       if (current.job.phase === 'failed' && current.job.canStop && current.job.worldId !== id.data) {
         return res.status(409).json({ error: 'palworld-session-active' });
       }
-      const state = await control(['host', id.data]);
+      const state = await control([current.job.phase === 'in-game' ? 'invite' : 'host', id.data]);
       if (!state) return res.status(503).json({ error: 'palworld-unavailable' });
       res.status(202).json({ ...state, canHost: true });
     } finally {
@@ -88,6 +94,7 @@ export function createPalworldRouter(run: PcRunner | undefined, catalogue?: stri
     try {
       const current = await control(['status']);
       if (!current) return res.status(503).json({ error: 'palworld-unavailable' });
+      if (current.canHost === false) return res.status(404).json({ error: 'palworld-not-configured' });
       const job = current.job;
       if (job.phase === 'stopping' && job.worldId === id.data) return res.json({ ...current, canHost: true });
       if ((job.phase !== 'ready' && job.phase !== 'failed') || !job.canStop || job.worldId !== id.data) {
