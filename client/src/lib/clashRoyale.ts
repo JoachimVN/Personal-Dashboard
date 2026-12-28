@@ -1,4 +1,5 @@
 import { pathOfLegendsDisplayLeagueNumber, pathOfLegendsLeagueName } from '@personal-dashboard/shared';
+import { publicAsset } from './publicAsset';
 
 /** The game's own app icon — hotlinked the same way as the Steam mark (Wikimedia Commons) and the
  * nav pill's Clash Royale icon (see sections/registry.tsx), which this re-exports for reuse. */
@@ -76,30 +77,16 @@ export function clashRoyaleArenaArt(arenaName: string): string | undefined {
 }
 
 /**
- * Path of Legends league badges, keyed by `leagueNumber` (1–10, matching the API and the
- * PATH_OF_LEGENDS_LEAGUES names in widgets/ClashRoyaleWidgets.tsx — there is no League 0).
- * Hotlinked from the Clash Royale Fandom wiki's Ranked/League Statistics table
- * (clashroyale.fandom.com/wiki/Ranked), same sourcing as the arena art above.
- *
- * Previously vendored from github.com/RoyaleAPI/cr-api-assets, but that repo's league0.png and
- * league10.png turned out to be byte-identical (a bug in their own asset set, not a download
- * error here) — switched to Fandom, which has ten genuinely distinct files.
+ * Path of Legends badge art (display leagues 1–10). Use the original assets
+ * from RoyaleAPI's public cr-api-assets release, previously included in this
+ * project before the switch to Fandom. Hotlinked Fandom files now return 403
+ * to some browsers, so the real artwork is served from the dashboard itself.
+ * All ten display badges are distinct; the redundant, unused league-0 file
+ * is intentionally not shipped. Resolve raw API league numbers before lookup.
  */
-const LEAGUE_ART: Record<number, string> = {
-  1: 'https://static.wikia.nocookie.net/clashroyale/images/c/c3/League1.png/revision/latest?cb=20170317224347',
-  2: 'https://static.wikia.nocookie.net/clashroyale/images/3/3a/League2.png/revision/latest?cb=20170317224350',
-  3: 'https://static.wikia.nocookie.net/clashroyale/images/c/cc/League3.png/revision/latest?cb=20170317224352',
-  4: 'https://static.wikia.nocookie.net/clashroyale/images/8/8d/League4.png/revision/latest?cb=20170317224354',
-  5: 'https://static.wikia.nocookie.net/clashroyale/images/3/36/League5.png/revision/latest?cb=20170317224356',
-  6: 'https://static.wikia.nocookie.net/clashroyale/images/1/12/League6.png/revision/latest?cb=20170317224358',
-  7: 'https://static.wikia.nocookie.net/clashroyale/images/3/36/League7.png/revision/latest?cb=20190416022336',
-  8: 'https://static.wikia.nocookie.net/clashroyale/images/b/b2/League8.png/revision/latest?cb=20170317224400',
-  9: 'https://static.wikia.nocookie.net/clashroyale/images/1/16/League9.png/revision/latest?cb=20170317224402',
-  10: 'https://static.wikia.nocookie.net/clashroyale/images/b/be/League10.png/revision/latest?cb=20170317224404',
-};
-
 export function clashRoyaleLeagueArt(leagueNumber: number): string | undefined {
-  return LEAGUE_ART[leagueNumber];
+  if (!Number.isInteger(leagueNumber) || leagueNumber < 1 || leagueNumber > 10) return undefined;
+  return publicAsset(`clash-royale/leagues/league-${leagueNumber}.png`);
 }
 
 const MERGE_TACTICS_LEAGUE_ART: Record<string, string> = {

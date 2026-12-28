@@ -199,7 +199,25 @@ function trimmedBattleModeIconUrl(url: string): Promise<string> {
     image.src = url;
   });
   trimmedBattleModeIconUrls.set(url, request);
+  // Keep a transient CDN/canvas failure from poisoning this icon for the
+  // lifetime of the tab. A later mount can try again.
+  void request.catch(() => {
+    if (trimmedBattleModeIconUrls.get(url) === request) trimmedBattleModeIconUrls.delete(url);
+  });
   return request;
+}
+
+/** An unavailable image is not another rank. Show a neutral shield instead
+ * of Safari's broken-image placeholder, and let a changed URL retry normally. */
+function ClashRoyaleEmblem({ src, className, lazy = false }: Readonly<{ src: string; className: string; lazy?: boolean }>) {
+  const [failedSrc, setFailedSrc] = useState<string>();
+  if (failedSrc === src) {
+    return <svg viewBox="0 0 48 48" className={className} aria-hidden data-image-fallback="true">
+      <path d="M24 4 40 10v14c0 10-7 17-16 20C15 41 8 34 8 24V10Z" fill="#293645" stroke="#9caac0" strokeWidth="2.5" strokeLinejoin="round" />
+      <path d="M24 13v18m-6-5h12m-6 5v4" fill="none" stroke="#aebbc9" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>;
+  }
+  return <img src={src} alt="" aria-hidden className={className} loading={lazy ? 'lazy' : undefined} decoding="async" onError={() => setFailedSrc(src)} />;
 }
 
 /** `isAppIcon` skips the trim/crop pipeline below — that's tuned for transparent battle-mode
@@ -223,7 +241,7 @@ export function TrimmedBattleModeIcon({ src, isAppIcon = false }: Readonly<{ src
   }, [src, isAppIcon]);
 
   const className = isAppIcon ? 'clash-recent-games-mode-icon clash-recent-games-mode-icon--app' : 'clash-recent-games-mode-icon';
-  return <img src={isAppIcon ? src : trimmedSrc} alt="" className={className} loading="lazy" decoding="async" />;
+  return <ClashRoyaleEmblem src={isAppIcon ? src : trimmedSrc} className={className} lazy />;
 }
 function ClashDeckCardArt({ card, artType }: Readonly<{ card: ClashRoyaleData['currentDeck'][number]; artType: DeckCardArtType }>) {
   if (artType !== 'hero') return <FramedClashRoyaleCardImage card={card} artType={artType} />;
@@ -326,6 +344,7 @@ export function ClashRoyaleProfile({ data, compact = false }: Readonly<{ data: C
   const path = profile.pathOfLegends;
   const displayLeagueNumber = path ? pathOfLegendsDisplayLeagueNumber(path.leagueNumber) : undefined;
   const leagueName = path ? pathOfLegendsLeagueName(path.leagueNumber) : undefined;
+  const leagueArt = displayLeagueNumber === undefined ? undefined : clashRoyaleLeagueArt(displayLeagueNumber);
 
   return (
     <section className={`clash-profile${compact ? ' clash-profile--compact' : ''}`}>
@@ -348,9 +367,7 @@ export function ClashRoyaleProfile({ data, compact = false }: Readonly<{ data: C
           <div className="clash-path-panel">
             <p className="clash-eyebrow">Path of Legends</p>
             <div className="clash-path-league">
-              {clashRoyaleLeagueArt(displayLeagueNumber) && (
-                <img src={clashRoyaleLeagueArt(displayLeagueNumber)} alt="" aria-hidden className="clash-path-league-badge" />
-              )}
+              {leagueArt && <ClashRoyaleEmblem src={leagueArt} className="clash-path-league-badge" />}
               <div className="min-w-0">
                 <p className="clash-path-league-name">{leagueName}</p>
                 {!compact && (path.trophies > 0 || (path.rank ?? 0) > 0) && (
