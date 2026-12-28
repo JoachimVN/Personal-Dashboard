@@ -1,13 +1,17 @@
-import { readFile, stat } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { createInterface } from 'node:readline';
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
 import { aiUsageToolSchema, type AiUsageToolData, type UsageHistoryPoint } from '@personal-dashboard/shared';
-import { ProviderAuthError, type Provider } from '../../scheduler.js';
+import { ProviderAuthError, type Provider, type ProviderSnapshot } from '../../scheduler.js';
 import type { UsageHistoryStore } from '../../usageHistory.js';
 import {
-  carryPastReset,
   cleanupProbeSession,
   ensurePtySpawnHelper,
   FIVE_HOUR_MS,
@@ -48,53 +52,63 @@ const claudeTranscriptEntrySchema = z.object({
   }),
 });
 
-/**
- * Claude Code writes every turn's token usage into local session transcripts
- * (`~/.claude/projects/**\/*.jsonl`) as it works — reading those locally gives a genuinely live,
- * zero-network total of tokens actually used in the same rolling 5-hour/weekly windows the
- * account-wide quota below tracks, without an extra rate-limited network call. Only files modified
- * within the weekly window are read at all: an untouched file's newest entry can't be newer than
- * its own mtime, so anything older is guaranteed out of range.
+type ClaudeTokenTotals = { fiveHour: number; weekly: number };
+
+/** Local transcript counts are a fallback only, never part of the live quota probe.
+ * A busy week can contain gigabytes of JSONL, including enormous tool responses.
+ * Stream one file at a time and discard incomplete results instead of showing a
+ * guessed zero or a partial total as a real reading. The caller bounds the budget.
  */
-async function claudeTokenTotals(): Promise<{ fiveHour: number; weekly: number }> {
-  const projectsDir = claudeProjectsDir();
-  const now = Date.now();
+export async function claudeTokenTotals(
+  projectsDir = claudeProjectsDir(),
+  signal?: AbortSignal,
+  now = Date.now(),
+): Promise<ClaudeTokenTotals | undefined> {
   let fiveHour = 0;
   let weekly = 0;
   try {
+    signal?.throwIfAborted();
     const files = await jsonlFiles(projectsDir);
     const recentFiles = (
       await Promise.all(files.map(async (file) => ({ file, mtime: (await stat(file)).mtimeMs })))
     ).filter(({ mtime }) => now - mtime < WEEKLY_MS);
-
-    await Promise.all(
-      recentFiles.map(async ({ file }) => {
-        const lines = (await readFile(file, 'utf8')).trim().split('\n');
-        for (const line of lines) {
+    for (const { file } of recentFiles) {
+      signal?.throwIfAborted();
+      const stream = createReadStream(file, { encoding: 'utf8', signal });
+      const lines = createInterface({ input: stream, crlfDelay: Infinity });
+      let lineCount = 0;
+      try {
+        for await (const line of lines) {
+          // Yield periodically even if a stream already has many buffered lines.
+          if (++lineCount % 64 === 0) await yieldToEventLoop();
+          signal?.throwIfAborted();
+          if (!line.includes('"usage"') || !line.includes('"assistant"')) continue;
+          // Parsing a single enormous JSON object also blocks Node's event loop.
+          // Missing that line could make a subtotal misleading, so omit the fallback.
+          if (line.length > 8 * 1024 * 1024) return undefined;
           let entry;
           try {
             entry = claudeTranscriptEntrySchema.parse(JSON.parse(line));
           } catch {
-            continue; // Transcripts also contain non-assistant / tool entries; skip anything else.
+            continue;
           }
-          const at = Date.parse(entry.timestamp);
-          const age = now - at;
-          if (!Number.isFinite(at) || age > WEEKLY_MS) continue;
+          const age = now - Date.parse(entry.timestamp);
+          if (!Number.isFinite(age) || age > WEEKLY_MS) continue;
           const { usage } = entry.message;
-          const tokens =
-            usage.input_tokens +
-            (usage.output_tokens ?? 0) +
-            (usage.cache_creation_input_tokens ?? 0) +
-            (usage.cache_read_input_tokens ?? 0);
+          const tokens = usage.input_tokens + (usage.output_tokens ?? 0)
+            + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0);
           weekly += tokens;
           if (age <= FIVE_HOUR_MS) fiveHour += tokens;
         }
-      }),
-    );
+      } finally {
+        lines.close();
+        stream.destroy();
+      }
+    }
+    return { fiveHour, weekly };
   } catch {
-    // No local transcripts available; totals stay at zero.
+    return undefined;
   }
-  return { fiveHour, weekly };
 }
 
 export type ClaudeQuota = Pick<UsageSnapshot, 'fiveHour' | 'weekly' | 'modelWeekly' | 'fiveHourStatus' | 'weeklyStatus' | 'asOf'>;
@@ -104,12 +118,9 @@ export type ClaudeQuota = Pick<UsageSnapshot, 'fiveHour' | 'weekly' | 'modelWeek
  * an account is at its cap. That is not an authoritative zero-quota report, so retain the last
  * report that did include quota data. An explicit no-limits report has `asOf` and still replaces it.
  *
- * The retained report only holds its exact percentage while its own windows haven't reset yet:
- * once a window's `resetsAt` has passed, that percentage is provably wrong (the real window has
- * moved on) — carried forward as 0% used against a rolled-forward reset instead, via
- * `carryPastReset`, rather than kept unchanged forever. Without this a single missed live read
- * (the interactive probe times out, transcripts are empty) could pin the widget to an old,
- * possibly maxed-out reading indefinitely, since nothing else ever re-validates it.
+ * Retain actual reported timestamps and percentages as last-known data even
+ * when their reset has passed. A missing report does not establish either the
+ * next rolling window or its usage, so never manufacture a zero/new deadline.
  */
 export function retainKnownClaudeQuota(live: ClaudeQuota, previous?: ClaudeQuota, now = Date.now()): ClaudeQuota {
   if (!previous) return live;
@@ -123,9 +134,9 @@ export function retainKnownClaudeQuota(live: ClaudeQuota, previous?: ClaudeQuota
   // 5-hour block) while missing another (e.g. weekly didn't render in time), and that partial read
   // still stamps `asOf`. Gating backfill on "the whole report has no asOf" would let a real 5-hour
   // reading silently blow away a still-valid weekly one merely because weekly didn't parse this tick.
-  const retainedFiveHour = live.fiveHourStatus === 'unknown' ? carryPastReset(previous.fiveHour, FIVE_HOUR_MS, now) : undefined;
-  const retainedWeekly = live.weeklyStatus === 'unknown' ? carryPastReset(previous.weekly, WEEKLY_MS, now) : undefined;
-  const retainedModelWeekly = live.weeklyStatus === 'unknown' ? carryPastReset(previous.modelWeekly, WEEKLY_MS, now) : undefined;
+  const retainedFiveHour = live.fiveHourStatus === 'unknown' ? previous.fiveHour : undefined;
+  const retainedWeekly = live.weeklyStatus === 'unknown' ? previous.weekly : undefined;
+  const retainedModelWeekly = live.weeklyStatus === 'unknown' ? previous.modelWeekly : undefined;
   if (!retainedFiveHour && !retainedWeekly && !retainedModelWeekly) return live;
 
   return {
@@ -140,16 +151,17 @@ export function retainKnownClaudeQuota(live: ClaudeQuota, previous?: ClaudeQuota
 
 /**
  * The interactive Usage screen reports reset times in the machine's own local time with no year,
- * e.g. "Jul 13 at 1:59am". Both windows reset within days, so resolving against the current year
+ * e.g. "Jul 13 at 1:59am". A newer year-crossing panel includes an explicit year, e.g.
+ * "Jan 2, 2027, 11pm"; preserve it. Otherwise resolving against the current year
  * and rolling forward if that lands in the past handles the Dec→Jan edge case correctly.
  */
-function parseDatedResetAt(monthAbbr: string, day: string, hour: string, minute: string | undefined, meridiem: string, now = new Date()): string | undefined {
+function parseDatedResetAt(monthAbbr: string, day: string, hour: string, minute: string | undefined, meridiem: string, now = new Date(), year?: string): string | undefined {
   const monthIndex = MONTH_ABBREVIATIONS.indexOf(monthAbbr.toLowerCase());
   if (monthIndex === -1) return undefined;
   let hour24 = Number(hour) % 12;
   if (meridiem.toLowerCase() === 'pm') hour24 += 12;
-  const candidate = new Date(now.getFullYear(), monthIndex, Number(day), hour24, minute ? Number(minute) : 0);
-  if (candidate.getTime() < now.getTime() - 24 * 60 * 60_000) candidate.setFullYear(candidate.getFullYear() + 1);
+  const candidate = new Date(year ? Number(year) : now.getFullYear(), monthIndex, Number(day), hour24, minute ? Number(minute) : 0);
+  if (!year && candidate.getTime() < now.getTime() - 24 * 60 * 60_000) candidate.setFullYear(candidate.getFullYear() + 1);
   return Number.isNaN(candidate.getTime()) ? undefined : candidate.toISOString();
 }
 
@@ -216,11 +228,11 @@ function parseUsageWindow(section: string, now: Date) {
   // "both windows parsed" finish check until it times out and discards an otherwise-complete screen.
   // The separator is one `[\s,]*` run around an optional literal "at" rather than two `\s*` runs
   // straddling it — the latter can split a space run two ways, which backtracks super-linearly.
-  const datedReset = /Resets[\s,]*([a-z]{3})[\s,]*(\d{1,2})[\s,]*(?:at[\s,]*)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i.exec(section);
+  const datedReset = /Resets[\s,]*([a-z]{3})[\s,]*(\d{1,2})(?:[\s,]+(\d{4})(?=[\s,]))?[\s,]*(?:at[\s,]*)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i.exec(section);
   const timeOnlyReset = /Resets\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i.exec(section);
   if (!used || (!datedReset && !timeOnlyReset)) return undefined;
   const resetsAt = datedReset
-    ? parseDatedResetAt(datedReset[1], datedReset[2], datedReset[3], datedReset[4], datedReset[5], now)
+    ? parseDatedResetAt(datedReset[1], datedReset[2], datedReset[4], datedReset[5], datedReset[6], now, datedReset[3])
     : parseTimeOnlyResetAt(timeOnlyReset![1], timeOnlyReset![2], timeOnlyReset![3], now);
   return resetsAt ? limit(Number(used[1]), resetsAt) : undefined;
 }
@@ -317,12 +329,72 @@ export function parseClaudeUsageScreen(screen: string, now = new Date()): Claude
   };
 }
 
-type ClaudeProbeResult = ClaudeQuota & { loggedOut?: boolean };
+export type ClaudeProbeResult = ClaudeQuota & { loggedOut?: boolean };
 
+const unknownQuota: ClaudeProbeResult = { fiveHourStatus: 'unknown', weeklyStatus: 'unknown' };
+const PTY_WORKER_MS = 35_000;
+
+/**
+ * A native Windows ConPTY call itself can hang before returning to JavaScript.
+ * Run the usage-only terminal outside the dashboard's event loop and enforce a
+ * parent-side deadline. The isolated worker reports its captured quota before
+ * attempting terminal cleanup, which can also block in buggy native versions.
+ */
 export async function claudeInteractiveUsageSnapshot(signal?: AbortSignal): Promise<ClaudeProbeResult> {
-  if (signal?.aborted) return { fiveHourStatus: 'unknown', weeklyStatus: 'unknown' };
-  const projectsDir = claudeProjectsDir();
+  if (signal?.aborted) return unknownQuota;
+  if (process.platform !== 'win32') {
+    return runClaudeUsagePty(randomUUID(), signal);
+  }
+
   const sessionId = randomUUID();
+  return new Promise<ClaudeProbeResult>((resolve) => {
+    let child;
+    try {
+      child = spawn(process.execPath, ['--import', 'tsx', fileURLToPath(new URL('./claudeProbeWorker.ts', import.meta.url)), sessionId], {
+        stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true,
+      });
+    } catch {
+      resolve(unknownQuota);
+      return;
+    }
+    let result: ClaudeProbeResult = unknownQuota;
+    let settled = false;
+    let cleanupTimer: NodeJS.Timeout | undefined;
+    const finish = (stop: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(deadline);
+      clearTimeout(cleanupTimer);
+      signal?.removeEventListener('abort', abort);
+      if (stop) {
+        try { child.kill(); } catch { /* This worker already exited. */ }
+      }
+      // Target only this probe's explicit ID, including when the worker hung
+      // before its own cleanup. Session folders/other transcripts stay intact.
+      void cleanupProbeSession(claudeProjectsDir(), sessionId);
+      resolve(result);
+    };
+    const abort = () => finish(true);
+    const deadline = setTimeout(abort, PTY_WORKER_MS);
+    child.once('message', (value: ClaudeProbeResult) => {
+      result = value;
+      // Give native terminal cleanup a short grace period after reporting.
+      cleanupTimer = setTimeout(abort, 2_000);
+    });
+    child.once('error', () => finish(false));
+    child.once('exit', () => finish(false));
+    signal?.addEventListener('abort', abort, { once: true });
+  });
+}
+
+/** Internal to the isolated Windows worker (direct on Unix). */
+export async function runClaudeUsagePty(
+  sessionId: string,
+  signal?: AbortSignal,
+  report?: (value: ClaudeProbeResult) => void,
+): Promise<ClaudeProbeResult> {
+  if (signal?.aborted) return unknownQuota;
+  const projectsDir = claudeProjectsDir();
   try {
     // A mirror-only dashboard can start even when the optional native module is missing.
     const { spawn: spawnPty } = await import('node-pty');
@@ -336,9 +408,9 @@ export async function claudeInteractiveUsageSnapshot(signal?: AbortSignal): Prom
         rows: 48,
         cwd: process.cwd(),
         env: ptyProbeEnv(cleanEnv),
-        // The OS ConPTY path preserves the plain screen-reader capture on
-        // Windows; the bundled terminal failed to produce quota in live checks.
-        useConptyDll: false,
+        // The OS ConPTY path can deadlock before spawn returns on Windows.
+        // The bundled backend completed and produced actual quota in live checks.
+        useConptyDll: process.platform === 'win32',
       });
       let terminal = '';
       let settled = false;
@@ -365,6 +437,8 @@ export async function claudeInteractiveUsageSnapshot(signal?: AbortSignal): Prom
         clearTimeout(timeout);
         clearTimeout(settleTimer);
         signal?.removeEventListener('abort', abort);
+        const captured = result ?? terminal;
+        report?.(isClaudeLoggedOut(captured) ? { ...unknownQuota, loggedOut: true } : parseClaudeUsageScreen(captured));
         // Killing a PTY whose process already exited is worse than a no-op on Windows: conpty's
         // kill forks a helper that calls AttachConsole on the dead pid, which throws
         // "AttachConsole failed" straight to stderr and leaves the conpty handle open for the
@@ -376,14 +450,14 @@ export async function claudeInteractiveUsageSnapshot(signal?: AbortSignal): Prom
             // The process may already have exited after rendering the Usage screen.
           }
         }
-        resolve(result ?? terminal);
+        resolve(captured);
       };
       // Resolve with whatever was captured rather than rejecting: a screen that rendered the 5-hour
       // window but never the weekly one still carries a real reading, and retainKnownClaudeQuota
       // backfills the rest from the last known-good report. Rejecting discarded both and left the
       // provider on a transcript report that can be days old — a timeout is a partial read, not
       // proof that nothing was read.
-      const timeout = setTimeout(() => finish(), 35_000);
+      const timeout = setTimeout(() => finish(), process.platform === 'win32' ? 30_000 : 35_000);
       const abort = () => finish();
       signal?.addEventListener('abort', abort, { once: true });
       // The CLI's own render pace (boot, the slash-command autocomplete, and the Usage screen
@@ -448,16 +522,24 @@ export async function claudeInteractiveUsageSnapshot(signal?: AbortSignal): Prom
 }
 
 export function claudeNextRefreshMs(data: UsageSnapshot | undefined, refreshMs: number, now = Date.now()): number {
-  const cappedResets = [data?.fiveHour, data?.weekly]
-    .filter((window): window is NonNullable<typeof window> => Boolean(window && window.usedPercent >= 100))
+  const knownResets = [data?.fiveHour, data?.weekly, data?.modelWeekly]
+    .filter((window): window is NonNullable<typeof window> => Boolean(window))
     .map((window) => Date.parse(window.resetsAt) - now)
     .filter((delay) => Number.isFinite(delay) && delay > 0);
-  // A quota cap is not an HTTP rate limit. Continue polling for early allowance
-  // resets and schedule a check just after the nearest known reset as well.
-  return cappedResets.length > 0 ? Math.min(refreshMs, Math.min(...cappedResets) + 5_000) : refreshMs;
+  // A reported reset can roll over even at 0% usage. Read just after the
+  // nearest known future reset; expired reports fall back to the normal cadence
+  // rather than causing a tight retry loop. This is the existing /usage probe.
+  return knownResets.length > 0 ? Math.min(refreshMs, Math.min(...knownResets) + 5_000) : refreshMs;
 }
 
-export function createClaudeUsageProvider(refreshMs: number, history: UsageHistoryStore): Provider<AiUsageToolData> {
+export function createClaudeUsageProvider(
+  refreshMs: number,
+  history: UsageHistoryStore,
+  reads: {
+    quota?: (signal: AbortSignal) => Promise<ClaudeProbeResult>;
+    tokens?: (signal: AbortSignal) => Promise<ClaudeTokenTotals | undefined>;
+  } = {},
+): Provider<AiUsageToolData> {
   let rememberedQuota: ClaudeQuota | undefined;
   let loadedRememberedQuota = false;
   const rememberedHistory: { points: UsageHistoryPoint[] } = { points: [] };
@@ -483,47 +565,57 @@ export function createClaudeUsageProvider(refreshMs: number, history: UsageHisto
     return rememberedQuota;
   };
 
+  const readSnapshot = async (signal: AbortSignal): Promise<ProviderSnapshot<AiUsageToolData>> => {
+    const [observedQuota, previousQuota] = await Promise.all([
+      (reads.quota ?? claudeInteractiveUsageSnapshot)(signal),
+      rememberedQuota ?? loadRememberedQuota(),
+    ]);
+    if (observedQuota.loggedOut) throw new ProviderAuthError('Claude CLI is logged out');
+    const quota = retainKnownClaudeQuota(observedQuota, previousQuota);
+    if (observedQuota.asOf) rememberedQuota = quota;
+
+    // Neither reading gigabytes of local transcripts nor computing token totals
+    // is necessary when the account itself supplies both authoritative limits.
+    // When a fallback is actually useful, bound it to two seconds — the PTY
+    // probe has already consumed as much as 35s of the 40s provider budget.
+    let tokenTotals: ClaudeTokenTotals | undefined;
+    if ((!quota.fiveHour || !quota.weekly) && !signal.aborted) {
+      const fallbackSignal = AbortSignal.any([signal, AbortSignal.timeout(2_000)]);
+      tokenTotals = await (reads.tokens ?? ((s) => claudeTokenTotals(claudeProjectsDir(), s)))(fallbackSignal);
+    }
+    const snapshot: UsageSnapshot = {
+      available: Boolean(quota.asOf || tokenTotals?.fiveHour || tokenTotals?.weekly),
+      fiveHour: quota.fiveHour,
+      weekly: quota.weekly,
+      modelWeekly: quota.modelWeekly,
+      fiveHourStatus: quota.fiveHourStatus,
+      weeklyStatus: quota.weeklyStatus,
+      tokens: tokenTotals,
+      asOf: quota.asOf,
+    };
+
+    // An unanswered /usage, an older report, or an explicitly rate-limited
+    // report is not a new account observation. Keep the last actual time and
+    // mark it stale rather than giving a cached quota a new fetchedAt.
+    const observationTime = quota.asOf ? Date.parse(quota.asOf) : NaN;
+    const observedTime = observedQuota.asOf ? Date.parse(observedQuota.asOf) : NaN;
+    const stale = Number.isFinite(observationTime)
+      && (!Number.isFinite(observedTime) || observedTime < observationTime || Date.now() - observedTime > 30_000);
+    return {
+      data: { ...snapshot, history: recordHistorySafely(history, 'ai-usage-claude', snapshot, rememberedHistory) },
+      fetchedAt: Number.isFinite(observationTime) ? new Date(observationTime) : new Date(),
+      status: stale ? 'stale' : 'ready',
+    };
+  };
+
   return {
     id: 'ai-usage-claude',
     schema: aiUsageToolSchema,
     refreshMs,
     timeoutMs: 40_000,
     isConfigured: () => true,
-    fetch: async (signal) => {
-      const [tokenTotals, liveQuota] = await Promise.all([
-        claudeTokenTotals(), claudeInteractiveUsageSnapshot(signal),
-      ]);
-      // Nothing newer can arrive until someone signs in again, so say that rather than quietly
-      // re-serving the remembered quota under a fresh fetchedAt (the scheduler keeps the last good
-      // payload either way).
-      if (liveQuota.loggedOut) throw new ProviderAuthError('Claude CLI is logged out');
-      const observedQuota = liveQuota;
-      // Always make the last-known-good baseline available for backfill — in-memory if we have it,
-      // otherwise the shared Postgres snapshot. The old code only loaded the snapshot when the
-      // observation had *no* `asOf`, so a partial-but-timestamped read (e.g. a transcript that carries
-      // the 5-hour window but not weekly — common on Windows where the live probe under-renders) would
-      // skip the baseline entirely and leave the missing window blank forever after a fresh start.
-      const previousQuota = rememberedQuota ?? await loadRememberedQuota();
-      const quota = retainKnownClaudeQuota(observedQuota, previousQuota);
-      // Remember the *merged* quota, not the raw observation: a live read that captured one window
-      // but not the other (common when the Usage screen is scraped mid-render, especially on Windows
-      // conpty) still stamps `asOf`. Storing the raw partial here would drop the still-valid other
-      // window from the baseline, so the next equally-partial read has nothing to backfill from and
-      // that window vanishes for good. Persisting the merged result keeps each window alive until it
-      // is either refreshed or genuinely past its reset (retainKnownClaudeQuota already gates on that).
-      if (observedQuota.asOf) rememberedQuota = quota;
-      const snapshot: UsageSnapshot = {
-        available: Boolean(quota.asOf || tokenTotals.fiveHour || tokenTotals.weekly),
-        fiveHour: quota.fiveHour,
-        weekly: quota.weekly,
-        modelWeekly: quota.modelWeekly,
-        fiveHourStatus: quota.fiveHourStatus,
-        weeklyStatus: quota.weeklyStatus,
-        tokens: tokenTotals,
-        asOf: quota.asOf,
-      };
-      return { ...snapshot, history: recordHistorySafely(history, 'ai-usage-claude', snapshot, rememberedHistory) };
-    },
+    fetch: async (signal) => (await readSnapshot(signal)).data,
+    fetchSnapshot: readSnapshot,
     nextRefreshMs: (data) => claudeNextRefreshMs(data, refreshMs),
   };
 }

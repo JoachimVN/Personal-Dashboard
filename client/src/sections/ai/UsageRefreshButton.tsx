@@ -1,3 +1,5 @@
+import { AiGlyph } from './AiGlyph';
+
 interface UsageRefreshButtonProps {
   label: string;
   refreshing: boolean;
@@ -12,7 +14,7 @@ export function UsageRefreshButton({
   return (
     <button
       type="button"
-      className="rounded px-2 py-1 text-xs font-medium text-ink-muted transition hover:bg-track hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-accent-ai) disabled:cursor-wait disabled:opacity-60"
+      className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-transparent text-ink-muted transition-colors hover:text-ink active:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-accent-ai) disabled:cursor-wait disabled:opacity-60 [-webkit-tap-highlight-color:transparent]"
       onClick={(event) => {
         // ToolRow lives inside SectionCard's whole-card <a> on the overview page —
         // without this the click bubbles up and navigates away before the refresh shows.
@@ -22,8 +24,10 @@ export function UsageRefreshButton({
       }}
       disabled={refreshing}
       aria-label={`Refresh ${label} usage`}
+      title={`Refresh ${label} usage`}
+      aria-busy={refreshing}
     >
-      {refreshing ? 'Refreshing…' : 'Refresh'}
+      <AiGlyph name="refresh" className={`h-4 w-4 ${refreshing ? 'motion-safe:animate-spin' : ''}`} />
     </button>
   );
 }

@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import type { UsageHistoryStore } from '../../usageHistory.js';
 import {
   claudeNextRefreshMs,
+  claudeTokenTotals,
+  createClaudeUsageProvider,
   isClaudeLoggedOut,
   parseClaudeUsageScreen,
   retainKnownClaudeQuota,
@@ -60,30 +66,27 @@ describe('retainKnownClaudeQuota', () => {
     expect(retainKnownClaudeQuota(unlimited, knownQuota, beforeBothReset)).toEqual(unlimited);
   });
 
-  it('zeroes a retained window once its own resetsAt has passed, instead of serving its stale percentage forever', () => {
+  it('retains actual old reset timestamps if the new quota probe was incomplete', () => {
     const live: ClaudeQuota = { fiveHourStatus: 'unknown', weeklyStatus: 'unknown' };
 
     // Both knownQuota windows (fiveHour resets 07-17T05:00, weekly resets 07-20T05:00) are behind us.
     const result = retainKnownClaudeQuota(live, knownQuota, afterBothReset);
 
-    expect(result.fiveHour?.usedPercent).toBe(0);
-    expect(Date.parse(result.fiveHour!.resetsAt)).toBeGreaterThan(afterBothReset);
-    expect(result.weekly?.usedPercent).toBe(0);
-    expect(Date.parse(result.weekly!.resetsAt)).toBeGreaterThan(afterBothReset);
+    expect(result.fiveHour).toEqual(knownQuota.fiveHour);
+    expect(result.weekly).toEqual(knownQuota.weekly);
     expect(result.fiveHourStatus).toBe('limited');
     expect(result.weeklyStatus).toBe('limited');
     expect(result.asOf).toBe(knownQuota.asOf);
   });
 
-  it('zeroes only the expired window, keeping a still-current one from the same retained report untouched', () => {
+  it('keeps both actual deadlines rather than synthesizing a reset for an expired window', () => {
     const live: ClaudeQuota = { fiveHourStatus: 'unknown', weeklyStatus: 'unknown' };
     // Between the two resetsAt values: fiveHour (07-17T05:00) has passed, weekly (07-20T05:00) hasn't.
     const between = Date.parse('2026-07-18T00:00:00.000Z');
 
     const result = retainKnownClaudeQuota(live, knownQuota, between);
 
-    expect(result.fiveHour?.usedPercent).toBe(0);
-    expect(Date.parse(result.fiveHour!.resetsAt)).toBeGreaterThan(between);
+    expect(result.fiveHour).toEqual(knownQuota.fiveHour);
     expect(result.weekly).toEqual(knownQuota.weekly);
     expect(result.modelWeekly).toBeUndefined();
     expect(result.fiveHourStatus).toBe('limited');
@@ -310,6 +313,22 @@ What's contributing to your limits usage?`, new Date(2026, 9, 11, 14, 0));
     expect(quota.weeklyStatus).toBe('limited');
   });
 
+  it('reads the explicit next year and percentage in the new holiday quota panel', () => {
+    const quota = parseClaudeUsageScreen(
+      `Current session
+      46% used
+      Resets 1am (Europe/Oslo)
+      Current week (all models) • 2x
+      11% used
+      Resets Jan 2, 2027, 11pm (Europe/Oslo) • day 3 of 7
+      Up to 2x usage until Jan 3, 4pm PT
+      What's contributing to your usage`,
+      new Date(2026, 11, 29, 0, 12),
+    );
+    expect(quota.fiveHour?.usedPercent).toBe(46);
+    expect(quota.weekly).toEqual({ usedPercent: 11, resetsAt: new Date(2027, 0, 2, 23).toISOString() });
+  });
+
   it('backdates asOf when the screen reports rate-limited last-known usage instead of a live read', () => {
     const now = new Date(2026, 6, 17, 18, 0);
     const quota = parseClaudeUsageScreen(
@@ -378,11 +397,91 @@ describe('claudeNextRefreshMs', () => {
     expect(refreshMs).toBe(15 * 60_000);
   });
 
+  it('checks after a known uncapped reset and does not retry an elapsed timestamp repeatedly', () => {
+    const now = Date.parse('2026-07-17T12:00:00.000Z');
+    const quota = { available: true, fiveHourStatus: 'limited', weeklyStatus: 'limited',
+      fiveHour: { usedPercent: 0, resetsAt: '2026-07-17T12:01:00.000Z' },
+      weekly: { usedPercent: 15, resetsAt: '2026-07-19T00:00:00.000Z' } } as const;
+    expect(claudeNextRefreshMs(quota, 900_000, now)).toBe(65_000);
+    expect(claudeNextRefreshMs(quota, 900_000, now + 70_000)).toBe(900_000);
+  });
+
   it('checks just after the nearest capped reset if it is sooner than the regular poll', () => {
     const now = Date.parse('2026-07-17T12:00:00.000Z');
     expect(claudeNextRefreshMs({ available: true, fiveHourStatus: 'limited', weeklyStatus: 'limited',
       fiveHour: { usedPercent: 100, resetsAt: '2026-07-17T12:01:00.000Z' },
       weekly: { usedPercent: 100, resetsAt: '2026-07-19T00:00:00.000Z' },
     }, 900_000, now)).toBe(65_000);
+  });
+});
+
+
+describe('Claude quota provider', () => {
+  const historyFor = (snapshot?: ClaudeQuota) => ({
+    getSnapshot: vi.fn(async () => snapshot),
+    record: vi.fn(async () => []),
+  }) as unknown as UsageHistoryStore;
+
+  it('does not scan local transcripts when authoritative account limits were captured', async () => {
+    const asOf = new Date().toISOString();
+    const tokens = vi.fn(async () => { throw new Error('token scan should never run'); });
+    const quota = vi.fn(async () => ({ ...knownQuota, asOf }));
+    const provider = createClaudeUsageProvider(900_000, historyFor(), { quota, tokens });
+    const observation = await provider.fetchSnapshot!(new AbortController().signal);
+
+    expect(tokens).not.toHaveBeenCalled();
+    expect(quota).toHaveBeenCalledOnce();
+    expect(observation.status).toBe('ready');
+    expect(observation.fetchedAt.toISOString()).toBe(asOf);
+    expect(observation.data.fiveHour).toEqual(knownQuota.fiveHour);
+    expect(observation.data.weekly).toEqual(knownQuota.weekly);
+  });
+
+  it('retains the original actual observation time and stale status after a missed quota read', async () => {
+    const tokens = vi.fn();
+    const provider = createClaudeUsageProvider(900_000, historyFor(knownQuota), {
+      quota: async () => ({ fiveHourStatus: 'unknown', weeklyStatus: 'unknown' }),
+      tokens,
+    });
+    const observation = await provider.fetchSnapshot!(new AbortController().signal);
+
+    expect(tokens).not.toHaveBeenCalled();
+    expect(observation.status).toBe('stale');
+    expect(observation.fetchedAt.toISOString()).toBe(knownQuota.asOf);
+    expect(observation.data.asOf).toBe(knownQuota.asOf);
+  });
+
+  it('does not invent a token total when the bounded fallback cannot finish', async () => {
+    const tokens = vi.fn(async () => undefined);
+    const provider = createClaudeUsageProvider(900_000, historyFor(), {
+      quota: async () => ({ fiveHourStatus: 'unknown', weeklyStatus: 'unknown' }),
+      tokens,
+    });
+    const observation = await provider.fetchSnapshot!(new AbortController().signal);
+
+    expect(tokens).toHaveBeenCalledOnce();
+    expect(observation.data.available).toBe(false);
+    expect(observation.data.tokens).toBeUndefined();
+    expect(observation.data.asOf).toBeUndefined();
+  });
+
+  it('counts only assistant usage from streamed local JSONL and omits aborted totals', async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'claude-token-test-'));
+    const now = Date.now();
+    const entry = (age: number, input: number) => ({ type: 'assistant',
+      timestamp: new Date(now - age).toISOString(), message: { usage: { input_tokens: input, output_tokens: 2,
+        cache_read_input_tokens: 3 } } });
+    try {
+      await writeFile(path.join(directory, 'test.jsonl'), [
+        entry(60_000, 10), entry(6 * 60 * 60_000, 15), entry(8 * 24 * 60 * 60_000, 50),
+        { type: 'user', message: { content: 'not usage' } },
+      ].map((line) => JSON.stringify(line)).join('\n'));
+      expect(await claudeTokenTotals(directory, undefined, now)).toEqual({ fiveHour: 15, weekly: 35 });
+      const controller = new AbortController();
+      controller.abort();
+      expect(await claudeTokenTotals(directory, controller.signal, now)).toBeUndefined();
+    } finally {
+      await rm(directory, { force: true, recursive: true });
+    }
   });
 });

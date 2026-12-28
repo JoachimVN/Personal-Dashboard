@@ -17,7 +17,7 @@ export interface Provider<T = unknown> {
   isConfigured(): boolean;
   /** `force` is true for a user-initiated refresh — providers may use it to bypass self-imposed (but not externally-imposed) pacing. */
   fetch(signal: AbortSignal, force: boolean): Promise<T>;
-  fetchSnapshot?(signal: AbortSignal): Promise<ProviderSnapshot<T>>;
+  fetchSnapshot?(signal: AbortSignal, force?: boolean): Promise<ProviderSnapshot<T>>;
   /** Last-good data shared between dashboard server instances, if this provider supports it. */
   loadCached?(): Promise<{ data: T; fetchedAt: Date } | undefined>;
   /** Optional adaptive schedule, selected after each completed refresh. `refreshMs` remains the
@@ -127,7 +127,7 @@ export class ProviderScheduler {
       });
       try {
         const request = entry.provider.fetchSnapshot
-          ? entry.provider.fetchSnapshot(controller.signal)
+          ? entry.provider.fetchSnapshot(controller.signal, force)
           : entry.provider.fetch(controller.signal, force).then((data) => ({
               data, fetchedAt: new Date(), status: 'ready' as const,
             }));

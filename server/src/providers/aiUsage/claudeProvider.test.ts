@@ -1,9 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node-pty';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { claudeInteractiveUsageSnapshot, createClaudeUsageProvider } from './claude.js';
+import { runClaudeUsagePty, createClaudeUsageProvider } from './claude.js';
 import type { UsageHistoryStore } from '../../usageHistory.js';
 vi.mock('node-pty', () => ({ spawn: vi.fn(() => { throw new Error('probe unavailable'); }) }));
 afterEach(() => {
@@ -13,7 +14,7 @@ afterEach(() => {
 
 describe('Claude refresh', () => {
   it('disables Chrome integration so its startup prompt cannot block the usage command', async () => {
-    await claudeInteractiveUsageSnapshot();
+    await runClaudeUsagePty(randomUUID());
 
     expect(spawn).toHaveBeenCalledWith(expect.any(String), expect.arrayContaining(['--no-chrome']), expect.any(Object));
   });
@@ -34,7 +35,7 @@ describe('Claude refresh', () => {
         weekly: { usedPercent: 30, resetsAt: new Date(Date.now() + 86_400_000).toISOString() },
       };
       const history = { getSnapshot: vi.fn().mockResolvedValue(previous), record: vi.fn().mockResolvedValue([]) } as unknown as UsageHistoryStore;
-      const result = await createClaudeUsageProvider(900_000, history).fetch(new AbortController().signal, true);
+      const result = await createClaudeUsageProvider(900_000, history, { quota: (signal) => runClaudeUsagePty(randomUUID(), signal) }).fetch(new AbortController().signal, true);
       expect(result).toMatchObject(previous);
     } finally {
       await rm(directory, { recursive: true, force: true });
@@ -47,8 +48,8 @@ describe('Claude refresh', () => {
     const directory = await mkdtemp(path.join(os.tmpdir(), 'claude-native-test-'));
     try {
       vi.stubEnv('CLAUDE_CONFIG_DIR', directory);
-      const { claudeInteractiveUsageSnapshot: probe } = await import('./claude.js');
-      await expect(probe()).resolves.toEqual({ fiveHourStatus: 'unknown', weeklyStatus: 'unknown' });
+      const { runClaudeUsagePty: probe } = await import('./claude.js');
+      await expect(probe(randomUUID())).resolves.toEqual({ fiveHourStatus: 'unknown', weeklyStatus: 'unknown' });
     } finally {
       vi.doUnmock('node-pty');
       vi.resetModules();
