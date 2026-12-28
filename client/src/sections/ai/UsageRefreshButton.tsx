@@ -1,4 +1,6 @@
+import { useRef } from 'react';
 import { AiGlyph } from './AiGlyph';
+import './usage-refresh.css';
 
 interface UsageRefreshButtonProps {
   label: string;
@@ -11,23 +13,30 @@ export function UsageRefreshButton({
   refreshing,
   onRefresh,
 }: Readonly<UsageRefreshButtonProps>) {
+  const inFlight = useRef(false);
   return (
     <button
       type="button"
-      className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-transparent text-ink-muted transition-colors hover:text-ink active:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-accent-ai) disabled:cursor-wait disabled:opacity-60 [-webkit-tap-highlight-color:transparent]"
+      className="usage-refresh-button inline-flex h-9 w-9 items-center justify-center text-ink-muted"
       onClick={(event) => {
-        // ToolRow lives inside SectionCard's whole-card <a> on the overview page —
+        // ToolRow lives inside SectionCard's clickable card on the overview page —
         // without this the click bubbles up and navigates away before the refresh shows.
         event.stopPropagation();
         event.preventDefault();
-        void onRefresh();
+        if (refreshing || inFlight.current) return;
+        inFlight.current = true;
+        void onRefresh().finally(() => { inFlight.current = false; });
       }}
-      disabled={refreshing}
+      aria-disabled={refreshing}
       aria-label={`Refresh ${label} usage`}
       title={`Refresh ${label} usage`}
       aria-busy={refreshing}
     >
-      <AiGlyph name="refresh" className={`h-4 w-4 ${refreshing ? 'motion-safe:animate-spin' : ''}`} />
+      {refreshing ? (
+        <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle className="usage-refresh-spinner" cx="12" cy="12" r="8" pathLength="100" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeDasharray="30 70" />
+        </svg>
+      ) : <AiGlyph name="refresh" className="h-4 w-4" />}
     </button>
   );
 }

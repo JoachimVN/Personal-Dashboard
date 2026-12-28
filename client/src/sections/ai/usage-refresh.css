@@ -1,0 +1,32 @@
+/* Safari can composite a rotating SVG inside an opacity-animated disabled
+   button over a backdrop-filter card as an opaque square. Keep the button
+   and its SVG transparent; animate the painted stroke, never their layer. */
+.usage-refresh-button {
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+  background: none;
+  border: 0;
+  border-radius: 50%;
+  box-shadow: none;
+  outline: none;
+  touch-action: manipulation;
+  transition: color 150ms ease;
+}
+
+.usage-refresh-button svg { pointer-events: none; }
+.usage-refresh-button:hover,
+.usage-refresh-button:active { color: var(--color-ink); }
+.usage-refresh-button:focus-visible {
+  /* Paint a circular keyboard indicator without WebKit's native square outline. */
+  outline: none;
+  box-shadow: 0 0 0 2px var(--color-accent-ai);
+}
+.usage-refresh-button[aria-busy='true'] { cursor: wait; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .usage-refresh-spinner { animation: usage-refresh-stroke 850ms linear infinite; }
+}
+@keyframes usage-refresh-stroke {
+  to { stroke-dashoffset: -100; }
+}
