@@ -29,6 +29,7 @@ import { createIssue, issueErrorCode, parseIssueInput } from './issues.js';
 import { availableProjects, codeActionError, launchCodeAction } from './codeSession.js';
 import { createOwnedReposCache, listOwnedRepos } from './providers/github.js';
 import { todayInZone } from './providers/health.js';
+import { createRemyProgressRouter, parseRemyAccess, RemyProgressCache } from './remyProgress.js';
 
 // A transient network blip (e.g. a Postgres socket erroring outside any awaited query, as seen
 // with Railway's TCP proxy) otherwise crashes the whole process — Node treats an unhandled
@@ -122,6 +123,13 @@ const AI_USAGE_WIDGET_IDS = new Set(['ai-usage-claude', 'ai-usage-codex']);
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true });
 });
+
+// Owner-only, lazy private project metadata. Never archive or forward it with
+// ordinary widget history, mirror endpoints or the public status-site feed.
+const remyAccess = parseRemyAccess(env);
+app.use('/api/remy', createRemyProgressRouter(remyAccess, remyAccess && env.pcControl?.kind === 'local'
+  ? new RemyProgressCache(createExecRunner(env.pcControl), fileURLToPath(new URL('../.data/remy-progress.json', import.meta.url)))
+  : undefined));
 
 // Pushes "widget X settled" to open dashboards so they read it now instead of on their next poll.
 const widgetEvents = createWidgetEventStream();

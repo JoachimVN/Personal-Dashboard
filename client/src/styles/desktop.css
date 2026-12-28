@@ -21,6 +21,10 @@
     grid-column: span 12;
   }
 
+  .dashboard-section-card--remy {
+    grid-column: span 12;
+  }
+
   .personal-overview {
     grid-template-columns: repeat(12, minmax(0, 1fr));
     column-gap: 2rem;

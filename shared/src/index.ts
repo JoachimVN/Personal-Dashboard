@@ -29,3 +29,4 @@ export * from './schemas/palworldHost.js';
 export * from './schemas/commandCenter.js';
 export * from './schemas/activityPush.js';
 export * from './schemas/workspaces.js';
+export * from './schemas/remyProgress.js';

@@ -21,8 +21,10 @@ import { ClashRoyaleOverview } from './clashRoyale/ClashRoyaleOverview';
 import { ClashRoyaleDetail } from './clashRoyale/ClashRoyaleDetail';
 import { ValorantOverview } from './valorant/ValorantOverview';
 import { ValorantDetail } from './valorant/ValorantDetail';
+import { RemyOverview } from './remy/RemyOverview';
+import { RemyDetail } from './remy/RemyDetail';
 
-export const SECTION_IDS = ['ai', 'github', 'spotify', 'personal', 'weather', 'health', 'steam', 'clash-royale', 'valorant'] as const;
+export const SECTION_IDS = ['ai', 'github', 'spotify', 'personal', 'weather', 'health', 'steam', 'clash-royale', 'valorant', 'remy'] as const;
 export type SectionId = (typeof SECTION_IDS)[number];
 
 export interface SectionDef {
@@ -60,6 +62,15 @@ export const SECTIONS: SectionDef[] = [
     accentVar: '--color-accent-github',
     Overview: GitHubOverview,
     Detail: GitHubDetail,
+  },
+  {
+    id: 'remy',
+    title: 'Remy',
+    label: 'Project activity',
+    description: '',
+    accentVar: '--color-accent-remy',
+    Overview: RemyOverview,
+    Detail: RemyDetail,
   },
   {
     id: 'spotify',
@@ -165,6 +176,13 @@ export function SteamGradientDefs() {
 export function SectionIcon({ id, monochrome = false }: Readonly<{ id: SectionId; monochrome?: boolean }>) {
   const maskId = useId();
   switch (id) {
+    case 'remy': {
+      return (
+        <svg viewBox="0 0 24 24" aria-hidden className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M5 7h14M5 12h9M5 17h5" /><circle cx="18" cy="17" r="2.8" fill={monochrome ? 'currentColor' : 'var(--accent)'} stroke="none" />
+        </svg>
+      );
+    }
     case 'ai': {
     return (
       <svg viewBox="0 0 24 24" aria-hidden className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.6">

@@ -37,6 +37,7 @@ import {
 import { publicAsset } from '../lib/publicAsset';
 import { spotifyArtFor } from '../widgets/SpotifyWidget';
 import { accentStyle, SECTIONS, SectionIcon } from '../sections/registry';
+import { useRemyAccess } from '../sections/remy/remyAccess';
 import { sectionHref } from '../router';
 import { ActivityRings, CompactActivityRings } from './ActivityRings';
 import { GitHubMark } from './GitHubMark';
@@ -645,9 +646,10 @@ const SecondaryCarousel = forwardRef<SecondaryCarouselHandle, Readonly<{
     unbounded. Clash Royale and Valorant remain available in the overview grid, but are
     intentionally omitted from this compact dashboard-level navigation. */
 function CommandNav() {
+  const remyAvailable = useRemyAccess();
   return (
     <nav className="command-nav" aria-label="Dashboard sections">
-      {SECTIONS.filter((section) => section.id !== 'clash-royale' && section.id !== 'valorant').map((section) => (
+      {SECTIONS.filter((section) => section.id !== 'clash-royale' && section.id !== 'valorant' && (section.id !== 'remy' || remyAvailable)).map((section) => (
         <a key={section.id} href={sectionHref(section.id)} aria-label={section.title} title={section.title} style={accentStyle(section)}>
           <SectionIcon id={section.id} monochrome />
         </a>

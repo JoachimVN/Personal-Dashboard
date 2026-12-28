@@ -42,6 +42,10 @@
   min-height: 27rem;
 }
 
+.dashboard-section-card--remy {
+  min-height: 0;
+}
+
 .dashboard-section-card--health {
   background:
     radial-gradient(88% 68% at 8% -22%, color-mix(in oklab, #57c7dc 22%, transparent), transparent 70%),

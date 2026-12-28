@@ -19,6 +19,7 @@
   /* Section accents */
   --color-accent-ai: light-dark(#7456e8, #a995ff);
   --color-accent-github: light-dark(#2d72d9, #65a7ff);
+  --color-accent-remy: light-dark(#247c88, #72cbd2);
   --color-accent-personal: light-dark(#108879, #45d7be);
   --color-accent-health: light-dark(#d9385a, #ff6f91);
   /* No dedicated section anymore — kept only for the command-center "playing now" tile/secondary. */
