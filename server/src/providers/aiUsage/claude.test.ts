@@ -435,6 +435,9 @@ describe('Claude quota provider', () => {
     expect(observation.fetchedAt.toISOString()).toBe(asOf);
     expect(observation.data.fiveHour).toEqual(knownQuota.fiveHour);
     expect(observation.data.weekly).toEqual(knownQuota.weekly);
+    const duplicate = await provider.fetchSnapshot!(new AbortController().signal, true);
+    expect(duplicate.fetchedAt.toISOString()).toBe(asOf);
+    expect(quota).toHaveBeenCalledOnce();
   });
 
   it('retains the original actual observation time and stale status after a missed quota read', async () => {
@@ -449,6 +452,10 @@ describe('Claude quota provider', () => {
     expect(observation.status).toBe('stale');
     expect(observation.fetchedAt.toISOString()).toBe(knownQuota.asOf);
     expect(observation.data.asOf).toBe(knownQuota.asOf);
+    expect(provider.nextRefreshMs!(observation.data)).toBeLessThanOrEqual(120_000);
+    const second = await provider.fetchSnapshot!(new AbortController().signal, true);
+    expect(second.status).toBe('stale');
+    expect(provider.nextRefreshMs!(second.data)).toBeLessThanOrEqual(240_000);
   });
 
   it('does not invent a token total when the bounded fallback cannot finish', async () => {

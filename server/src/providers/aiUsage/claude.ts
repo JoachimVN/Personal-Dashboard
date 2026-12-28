@@ -543,6 +543,8 @@ export function createClaudeUsageProvider(
   let rememberedQuota: ClaudeQuota | undefined;
   let loadedRememberedQuota = false;
   const rememberedHistory: { points: UsageHistoryPoint[] } = { points: [] };
+  let lastSnapshot: ProviderSnapshot<AiUsageToolData> | undefined;
+  let consecutiveMisses = 0;
 
   const loadRememberedQuota = async (): Promise<ClaudeQuota | undefined> => {
     if (loadedRememberedQuota) return rememberedQuota;
@@ -601,11 +603,13 @@ export function createClaudeUsageProvider(
     const observedTime = observedQuota.asOf ? Date.parse(observedQuota.asOf) : NaN;
     const stale = Number.isFinite(observationTime)
       && (!Number.isFinite(observedTime) || observedTime < observationTime || Date.now() - observedTime > 30_000);
-    return {
+    consecutiveMisses = stale || !Number.isFinite(observedTime) ? consecutiveMisses + 1 : 0;
+    lastSnapshot = {
       data: { ...snapshot, history: recordHistorySafely(history, 'ai-usage-claude', snapshot, rememberedHistory) },
       fetchedAt: Number.isFinite(observationTime) ? new Date(observationTime) : new Date(),
       status: stale ? 'stale' : 'ready',
     };
+    return lastSnapshot;
   };
 
   return {
@@ -615,7 +619,14 @@ export function createClaudeUsageProvider(
     timeoutMs: 40_000,
     isConfigured: () => true,
     fetch: async (signal) => (await readSnapshot(signal)).data,
-    fetchSnapshot: readSnapshot,
-    nextRefreshMs: (data) => claudeNextRefreshMs(data, refreshMs),
+    fetchSnapshot: (signal, force) => {
+      // Reuse a successful account read from the past minute. Manual presses
+      // arriving after a periodic read must not cause duplicate CLI requests.
+      if (force && lastSnapshot?.status === 'ready' && lastSnapshot.data.asOf
+        && Date.now() - Date.parse(lastSnapshot.data.asOf) < 60_000) return Promise.resolve(lastSnapshot);
+      return readSnapshot(signal);
+    },
+    nextRefreshMs: (data) => Math.min(claudeNextRefreshMs(data, refreshMs),
+      consecutiveMisses > 0 ? Math.min(refreshMs, 120_000 * 2 ** Math.min(consecutiveMisses - 1, 3)) : refreshMs),
   };
 }
