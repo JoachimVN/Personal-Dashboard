@@ -18,21 +18,29 @@ An explicitly date-only event.
 Do not display this heading's sensitive string.
 ## 2026-12-29 00:01, Claude -> Remy, approved source ready
 Repeated heading is deduplicated.
+## 2026-12-29, Codex modifiers -> Remy / Claude
+Heading with task descriptor and no topic.
+## 2026-12-29 00:04, Remy Fire Fans showcase helper -> Remy / Claude, fixture ready
+Task descriptor clarifies generic topic.
 '@ | Set-Content -LiteralPath $file -Encoding utf8
     # Prefix the tail with a huge unrelated body, then leave a torn final entry.
     $body = Get-Content -LiteralPath $file -Raw
-    Set-Content -LiteralPath $file -Value (('x' * 70000) + "`n" + $body + "## 2026-12-29 00:03, Remy -> Claude, partial final entry`ntruncated") -NoNewline -Encoding utf8
+    $future = (Get-Date).AddMinutes(5).ToString('yyyy-MM-dd HH:mm')
+    Set-Content -LiteralPath $file -Value (('x' * 70000) + "`n" + $body + "## $future, Claude -> Remy, authored clock ahead`nNo exact time.`n## 2026-12-29 00:03, Remy -> Claude, partial final entry`ntruncated") -NoNewline -Encoding utf8
     Set-Content -LiteralPath (Join-Path $completed 'ok.txt') -Value 'passed'
     Set-Content -LiteralPath (Join-Path $unfinished 'Player.log') -Value 'not a positive completion marker'
     Set-Content -LiteralPath (Join-Path $root 'obj/demos/verified_demo.mp4') -Value 'dummy-test-only'
     Set-Content -LiteralPath (Join-Path $pack 'manifest.sha256') -Value ('a' * 64) -Encoding ascii -NoNewline
     $json = & (Join-Path $PSScriptRoot 'remy-progress.ps1') -Root $root -SkipProcess
     $result = $json | ConvertFrom-Json
-    Assert ($result.handoffs.Count -eq 3) 'Exactly three complete deduplicated handoffs expected'
-    Assert ($result.handoffs[0].topic -eq 'approved source ready') 'Newest correct heading'
-    Assert ($result.handoffs[1].topic -eq 'Project handoff') 'Private heading redacted'
-    Assert ($result.handoffs[2].topic -eq 'native / Unity slot released' -and $null -eq $result.handoffs[2].at) 'Date-only is not given a made-up time'
-    Assert (!$result.handoffs[0].askedForReply) 'Duplicated heading takes newest request flag'
+    Assert ($result.handoffs.Count -eq 6) 'Exactly six complete deduplicated handoffs expected'
+    Assert ($result.handoffs[0].topic -eq 'authored clock ahead' -and $null -eq $result.handoffs[0].at) 'Future authored wall clock is not an exact observation'
+    Assert ($result.handoffs[1].topic -eq 'Fire Fans showcase: fixture ready' -and $result.handoffs[1].to.Count -eq 1) 'Helper descriptor provides context without self recipient'
+    Assert ($result.handoffs[2].topic -eq 'modifiers') 'No-topic heading uses safe task descriptor'
+    Assert ($result.handoffs[3].topic -eq 'approved source ready') 'Newest duplicate is correct'
+    Assert ($result.handoffs[4].topic -eq 'Project handoff') 'Private heading redacted'
+    Assert ($result.handoffs[5].topic -eq 'native / Unity slot released' -and $null -eq $result.handoffs[5].at) 'Date-only is not given a made-up time'
+    Assert (!$result.handoffs[3].askedForReply) 'Duplicated heading takes newest request flag'
     Assert ($result.partial -eq $true) 'Torn entry signals partial'
     Assert ($null -eq $result.nativeCopies) 'Unknown process check is not idle'
     Assert ($result.proofs.Count -eq 3) 'Only verified fixture, capture marker and manifest'

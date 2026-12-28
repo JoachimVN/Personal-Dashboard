@@ -75,23 +75,37 @@ function Get-Handoffs {
                 if ($time) {
                     $local = [DateTime]::ParseExact("$date $time",'yyyy-MM-dd HH:mm',[Globalization.CultureInfo]::InvariantCulture)
                     # Ambiguous DST wall-time cannot be made into an exact instant.
-                    if (!( [TimeZoneInfo]::Local.IsAmbiguousTime($local) -or [TimeZoneInfo]::Local.IsInvalidTime($local))) {
+                    if (!( [TimeZoneInfo]::Local.IsAmbiguousTime($local) -or [TimeZoneInfo]::Local.IsInvalidTime($local)) -and
+                        $local.ToUniversalTime() -le [DateTime]::UtcNow) {
                         $at = Get-Stamp $local
                     }
                 }
             } catch { continue }
-            $actor = $null; $to = @(); $topic = ''
-            if ($content -match '^(?<sender>.+?)\s*->\s*(?<recipient>[^,]+),\s*(?<topic>.+)$') {
+            $actor = $null; $to = @(); $topic = ''; $subject = ''
+            if ($content -match '^(?<sender>.+?)\s*->\s*(?<recipient>[^,]+?)(?:,\s*(?<topic>.+))?$') {
                 $sender = $Matches.sender; $recipient = $Matches.recipient; $topic = $Matches.topic
                 $actor = Get-Actor $sender
-                $to = @($recipient -split '[/&+]' | ForEach-Object { Get-Actor $_ } | Where-Object { $_ } | Select-Object -Unique -First 4)
+                $to = @($recipient -split '[/&+]' | ForEach-Object { Get-Actor $_ } | Where-Object { $_ -and $_ -ne $actor } | Select-Object -Unique -First 4)
+                # Existing helper headings frequently omit the optional topic, or
+                # say only "source ready". Their safe sender descriptor is already
+                # the task's workspace-visible name. Keep that useful context.
+                $subject = ($sender -replace '^(?i:Remy|Claude|Codex|Astra|Helper)\b\s*','' -replace '(?i)\s+helper\s*$','').Trim()
             } elseif ($content -match '^(?<sender>Remy|Claude|Codex|Astra|Helper)\b[\s,]+(?<topic>.+)$') {
                 $sender = $Matches.sender; $topic = $Matches.topic; $actor = Get-Actor $sender
             }
             if (!$actor) { continue }
+            $safeTopic = Get-SafeTopic $topic
+            $safeSubject = Get-SafeTopic $subject
+            if ($safeSubject -ne 'Project handoff') {
+                if ($safeTopic -eq 'Project handoff' -and !$topic) { $safeTopic = $safeSubject }
+                elseif ($safeTopic -ne 'Project handoff' -and $safeTopic.IndexOf($safeSubject,[StringComparison]::OrdinalIgnoreCase) -lt 0) {
+                    $joined = "${safeSubject}: $safeTopic"
+                    if ($joined.Length -le 120) { $safeTopic = $joined }
+                }
+            }
             $id = Get-Id $heading
             if ($seen.ContainsKey($id)) { continue }; $seen[$id] = $true
-            $rows.Add([pscustomobject]@{id=$id; at=$at; date=$date; from=$actor; to=@($to); topic=(Get-SafeTopic $topic);
+            $rows.Add([pscustomobject]@{id=$id; at=$at; date=$date; from=$actor; to=@($to); topic=$safeTopic;
                 askedForReply=($block.Groups['body'].Value -match '(?im)^\s*Needs reply\s*:')})
         }
         return $rows.ToArray()
