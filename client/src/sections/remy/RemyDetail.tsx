@@ -25,7 +25,7 @@ function HandoffRow({ event }: Readonly<{ event: RemyHandoff }>) {
       <div>
         <p>{event.topic}</p>
         <small>
-          {event.from}{event.to.length > 0 && ` → ${event.to.join(' / ')}`}
+          {event.from}{event.to.length > 0 && ` to ${event.to.join(' / ')}`}
           {event.askedForReply && ' · Reply requested'}
         </small>
       </div>
@@ -37,7 +37,7 @@ function HandoffRow({ event }: Readonly<{ event: RemyHandoff }>) {
 function ProofRow({ proof }: Readonly<{ proof: RemyProof }>) {
   return (
     <li className="ai-remy-row">
-      <div><p>{proof.label}</p><small>{proofLabels[proof.kind]}</small></div>
+      <div><p>{proofLabels[proof.kind]}</p><small>{proof.label}</small></div>
       <EvidenceTime at={proof.at} />
     </li>
   );
@@ -46,11 +46,11 @@ function ProofRow({ proof }: Readonly<{ proof: RemyProof }>) {
 function EvidenceList({ title, entries, empty }: Readonly<{ title: string; entries: ReactNode[]; empty: string }>) {
   return (
     <div>
-      <h3>{title}</h3>
+      <h3>{title}<span>{entries.length}</span></h3>
       {entries.length ? <ul>{entries.slice(0, 2)}</ul> : <p className="ai-ledger-note">{empty}</p>}
       {entries.length > 2 && (
-        <details>
-          <summary>Earlier entries ({entries.length - 2})</summary>
+        <details className="ai-remy-earlier">
+          <summary><span className="ai-remy-more">Show {entries.length - 2} earlier</span><span className="ai-remy-less">Show less</span></summary>
           <ul>{entries.slice(2)}</ul>
         </details>
       )}
@@ -140,25 +140,26 @@ export function RemyDetail({ jump, open, onOpenChange }: Readonly<{ jump: boolea
   return (
     <details id="ai-remy" className="ai-ledger-remy" aria-labelledby="ai-remy-title" tabIndex={-1} ref={ref} open={open} onToggle={event => onOpenChange(event.currentTarget.open)}>
       <summary className="ai-ledger-section-heading ai-remy-summary">
-        <h2 id="ai-remy-title">Remy project activity</h2>
-        {snapshot && <span className="ai-ledger-note">{fresh ? 'Observed' : 'Last observed'} <EvidenceTime at={snapshot.observedAt} /></span>}
+        <h2 id="ai-remy-title">Remy activity</h2>
+        <span className="ai-remy-disclosure-label" aria-hidden="true"><span className="ai-remy-more">Show</span><span className="ai-remy-less">Hide</span></span>
       </summary>
       {snapshot ? (
         <>
           <div className="ai-remy-project">
             <div>
               <p>A Gentlemen’s Dispute</p>
+              <small>{fresh ? 'Observed' : 'Last observed'} <EvidenceTime at={snapshot.observedAt} /></small>
               {snapshot.partial && <small>Partial snapshot</small>}
             </div>
             <div className="ai-remy-copies">
-              <p>{copies == null ? 'Unknown' : copies.length ? copies.map(copy => `#${copy}`).join(', ') : 'None observed'}</p>
-              <small>Running test copies</small>
+              <p>{copies == null ? 'Not current' : copies.length ? copies.map(copy => `#${copy}`).join(', ') : 'None detected'}</p>
+              <small>Game test instances</small>
             </div>
           </div>
           <div className="ai-remy-evidence">
-            <EvidenceList title="Handoffs" empty="No project handoffs observed."
+            <EvidenceList title="Recent handoffs" empty="No project handoffs observed."
               entries={snapshot.handoffs.map(event => <HandoffRow key={event.id} event={event} />)} />
-            <EvidenceList title="Build & test evidence" empty="No completed markers observed."
+            <EvidenceList title="Recent builds & checks" empty="No completed markers observed."
               entries={snapshot.proofs.map(proof => <ProofRow key={proof.id} proof={proof} />)} />
           </div>
         </>

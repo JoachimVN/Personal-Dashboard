@@ -63,7 +63,9 @@ export function SectionCard({ section }: Readonly<{ section: SectionDef }>) {
       style={accentStyle(section)}
     >
       <div aria-hidden className="section-card-aura" />
-      <header className={`section-card-header section-card-header--${section.id} relative mb-5 flex items-center gap-3`}>
+      {section.id === 'ai' ? (
+        <motion.h2 layoutId={`section-title-${section.id}`} transition={SECTION_MORPH_TRANSITION} className="sr-only">{section.title}</motion.h2>
+      ) : <header className={`section-card-header section-card-header--${section.id} relative mb-5 flex items-center gap-3`}>
         {wordmark ? (
           <>
             <span className={wordmark.markClassName} aria-hidden>
@@ -100,7 +102,7 @@ export function SectionCard({ section }: Readonly<{ section: SectionDef }>) {
         <span aria-hidden className="section-arrow ml-auto grid h-9 w-9 place-items-center rounded-full text-lg text-ink-muted">
           ↗
         </span>
-      </header>
+      </header>}
       <div className="relative section-card-content">
         <section.Overview />
       </div>

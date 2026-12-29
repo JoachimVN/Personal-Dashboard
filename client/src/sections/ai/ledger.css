@@ -100,7 +100,7 @@
 }
 
 .ai-ledger-table :is(th, td) {
-  padding: 0.65rem 0.45rem;
+  padding: .5rem .5rem;
   overflow-wrap: anywhere;
   text-align: start;
   vertical-align: middle;
@@ -112,16 +112,11 @@
 .ai-ledger-table thead :is(th, td) {
   border-block: 1px solid var(--ledger-line);
   vertical-align: top;
-  padding-block: 0.35rem 0.6rem;
+  padding-block: .25rem .4rem;
 }
 
-.ai-ledger-table tr > :first-child {
-  padding-inline-start: 0;
-  color: var(--ledger-muted);
-  font-size: 0.72rem;
-  line-height: 1.3;
-  font-weight: 600;
-}
+.ai-ledger-table tr > :first-child { padding-inline-start: 0; }
+.ai-ledger-table tr > :last-child { padding-inline-end: 0; }
 
 .ai-ledger-provider {
   display: flex;
@@ -144,7 +139,7 @@
 .ai-ledger-capacity {
   display: grid;
   align-content: center;
-  gap: 0.38rem;
+  gap: .32rem;
 }
 
 .ai-ledger-percent {
@@ -501,7 +496,7 @@
 }
 
 .ai-ledger-table--compact :is(td, th) {
-  padding-block: 0.53rem;
+  padding-block: .42rem;
 }
 
 .ai-ledger-table--compact .ai-ledger-provider {
@@ -588,3 +583,52 @@
 .ai-remy-summary::after { content: ''; width: .48rem; height: .48rem; border-right: 1.5px solid var(--ledger-muted); border-bottom: 1.5px solid var(--ledger-muted); transform: rotate(45deg); flex-shrink: 0; margin-inline-start: auto; }
 .ai-ledger-remy[open] > .ai-remy-summary::after { transform: rotate(225deg); }
 .ai-remy-summary > .ai-ledger-note { margin-inline-start: auto; }
+
+/* One operational row; provider controls are grouped with their own session. */
+.ai-ledger-session-row td { vertical-align: top; padding-block: .4rem; }
+.ai-ledger-session-controls { display: grid; gap: .1rem; min-width: 0; }
+.ai-ledger-session-controls .ai-session-row { min-height: 2.1rem; gap: .22rem; }
+.ai-ledger-session-controls .ai-session-state { line-height: 1.2; }
+.ai-ledger-resume-line { display: flex; align-items: center; gap: .25rem; justify-content: space-between; min-width: 0; font-size: .67rem; line-height: 1.15; color: var(--ledger-muted); }
+.ai-ledger-resume-line .ai-ledger-switch { min-height: 2rem; gap: .25rem; }
+.ai-ledger-resume-line .ai-ledger-switch-track { width: 2rem; }
+
+/* Remy is a text-first project report: no decorated card or triangle/arrow icons. */
+.ai-remy-summary::after { content: none; }
+.ai-remy-summary > .ai-remy-disclosure-label { margin-inline-start: auto; color: var(--ledger-muted); font-size: .74rem; font-weight: 550; }
+.ai-remy-summary:hover > .ai-remy-disclosure-label, .ai-remy-earlier summary:hover { color: var(--color-ink); text-decoration: underline; text-underline-offset: .16em; }
+.ai-remy-less { display: none; }
+.ai-ledger-remy[open] > .ai-remy-summary .ai-remy-more, .ai-remy-earlier[open] > summary .ai-remy-more { display: none; }
+.ai-ledger-remy[open] > .ai-remy-summary .ai-remy-less, .ai-remy-earlier[open] > summary .ai-remy-less { display: inline; }
+.ai-remy-project { background: transparent; border: 0; border-bottom: 1px solid var(--ledger-line); padding-inline: 0; padding-block: .65rem .85rem; gap: .75rem; }
+.ai-remy-project > div:first-child { min-width: 0; }
+.ai-remy-project > div:first-child > p { font-size: .93rem; font-weight: 650; line-height: 1.3; }
+.ai-remy-project small { display: block; margin-top: .23rem; line-height: 1.35; }
+.ai-remy-copies { flex: 0 1 8rem; min-width: 6rem; }
+.ai-remy-copies p { font-size: .77rem; line-height: 1.3; }
+.ai-remy-evidence { gap: .8rem 1.6rem; margin-top: .85rem; }
+.ai-remy-evidence h3 { display: flex; align-items: baseline; justify-content: space-between; gap: .4rem; font-size: .76rem; padding-bottom: .2rem; }
+.ai-remy-evidence h3 > span { font-size: .65rem; color: var(--ledger-muted); font-weight: 450; }
+.ai-remy-row { padding-block: .45rem; line-height: 1.35; gap: .5rem; }
+.ai-remy-row > div { min-width: 0; }
+.ai-remy-row p { font-weight: 550; }
+.ai-remy-row small { display: block; margin-top: .18rem; }
+.ai-remy-row > time { flex: 0 0 auto; font-size: .65rem; max-width: 5.75rem; line-height: 1.4; }
+.ai-remy-earlier > summary { list-style: none; min-height: 2.3rem; font-weight: 550; }
+.ai-remy-earlier > summary::-webkit-details-marker { display: none; }
+
+/* The ledger is two equal-width provider columns, with the period named beside
+   its own percentage rather than sacrificing a whole label-only column. */
+.ai-ledger-quota-heading { display: flex; align-items: baseline; justify-content: space-between; gap: .35rem; min-width: 0; }
+.ai-ledger-window-label { color: var(--ledger-muted); font-size: .72rem; font-weight: 550; line-height: 1.2; }
+.ai-ledger-quota-heading .ai-ledger-percent { flex: 0 0 auto; white-space: nowrap; }
+.ai-ledger-table--compact .ai-ledger-window-label { font-size: .71rem; }
+.ai-ledger-table--compact .ai-ledger-reset { font-size: .69rem; }
+
+.dashboard-section-card--ai { padding-block: .85rem; }
+.ai-ledger-table--compact thead :is(th, td) { border-top: 0; padding-top: 0; }
+.ai-ledger-open-page { display: inline-flex; align-items: center; justify-content: center; min-width: 1.7rem; min-height: 2rem; flex: 0 0 auto; color: var(--ledger-muted); }
+.ai-ledger-open-page svg { width: 1rem; height: 1rem; }
+.ai-ledger-open-page:hover { color: var(--color-ink); }
+.ai-ledger-table--compact .ai-ledger-provider { gap: .2rem; }
+.ai-ledger-table--compact .ai-ledger-provider .usage-refresh-button { width: 2rem; }

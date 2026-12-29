@@ -91,7 +91,7 @@ export function AiDetail({ anchor }: Readonly<{ anchor?: string }>) {
             const remy = document.getElementById('ai-remy');
             remy?.focus({ preventScroll: true });
             remy?.scrollIntoView({ block: 'start' });
-          }}>Remy project activity <span aria-hidden>↓</span></a>}
+          }}>Remy activity</a>}
         </section>
         <div className="ai-ledger-rail">
           <RecoveryControls recovery={recovery} unscheduled={unscheduled} olderExceptions={olderExceptions}

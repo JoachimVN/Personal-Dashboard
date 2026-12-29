@@ -53,7 +53,7 @@ function readData({ envelope }: Provider) {
   return envelope?.status === 'ready' || envelope?.status === 'stale' ? envelope.data : undefined;
 }
 
-function ProviderObservation({ provider, now }: Readonly<{ provider: Provider; now: number }>) {
+function ProviderObservation({ provider, now, openOverview }: Readonly<{ provider: Provider; now: number; openOverview?: boolean }>) {
   const { tool, envelope, offline, refresh, refreshing } = provider;
   const data = readData(provider);
   const disabled = isWidgetDisabled(envelope);
@@ -72,6 +72,7 @@ function ProviderObservation({ provider, now }: Readonly<{ provider: Provider; n
       <div className="ai-ledger-provider" title={observed ? `Account reading: ${timestamp.format(new Date(observed))}` : undefined}>
         <ProviderIcon tool={tool} /><span>{tool.label}</span>
         {!disabled && <UsageRefreshButton label={tool.label} refreshing={refreshing} onRefresh={refresh} />}
+        {openOverview && <a href="#/ai" className="ai-ledger-open-page" aria-label="Open full AI page" title="Open full AI page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12" /></svg></a>}
       </div>
       {status && <div className="ai-ledger-note">
         {status}{observed && <> · <time dateTime={observed} title={timestamp.format(new Date(observed))}>{localResetTime(Date.parse(observed), now)}</time></>}
@@ -85,17 +86,18 @@ function CapacityCell({ provider, window, now, compact }: Readonly<{
   provider: Provider; window: (typeof windows)[number]; now: number; compact: boolean;
 }>) {
   const data = readData(provider);
-  if (!data?.available) return <span className="ai-ledger-note">—<span className="sr-only">Unavailable</span></span>;
+  if (!data?.available) return <div className="ai-ledger-capacity"><span className="ai-ledger-window-label">{window.label}</span><span className="ai-ledger-note">Unavailable</span></div>;
   const limit = data[window.key];
   const tokens = window.key === 'modelWeekly' ? undefined : data.tokens?.[window.key];
 
   if (!limit) {
-    if (window.key === 'modelWeekly') return <span className="ai-ledger-note">—<span className="sr-only">No model limit reported</span></span>;
+    if (window.key === 'modelWeekly') return <div className="ai-ledger-capacity"><span className="ai-ledger-window-label">{window.label}</span><span className="ai-ledger-note">No limit reported</span></div>;
     const status = data[window.key === 'fiveHour' ? 'fiveHourStatus' : 'weeklyStatus'];
-    return <>
+    return <div className="ai-ledger-capacity">
+      <span className="ai-ledger-window-label">{window.label}</span>
       <span className="ai-ledger-note">{status === 'unlimited' ? 'Temporarily unlimited' : 'No reset reported'}</span>
       {tokens !== undefined && <p className="ai-ledger-note">{formatCompactNumber(tokens)} tokens</p>}
-    </>;
+    </div>;
   }
 
   const at = Date.parse(limit.resetsAt);
@@ -104,7 +106,10 @@ function CapacityCell({ provider, window, now, compact }: Readonly<{
   return (
     <div className="ai-ledger-capacity">
       {window.key === 'modelWeekly' && <p className="ai-ledger-note">{data.modelWeekly?.model}</p>}
-      <div className="ai-ledger-percent" data-provider={provider.tool.desk} data-limit={limit.usedPercent >= 100}>{Math.round(limit.usedPercent)}%<small>used</small></div>
+      <div className="ai-ledger-quota-heading">
+        <span className="ai-ledger-window-label">{window.label}</span>
+        <div className="ai-ledger-percent" data-provider={provider.tool.desk} data-limit={limit.usedPercent >= 100} aria-label={`${Math.round(limit.usedPercent)}% used`}>{Math.round(limit.usedPercent)}%<span className="sr-only"> used</span></div>
+      </div>
       <UsageBar color={provider.tool[window.color]} percent={limit.usedPercent}
         pace={!elapsed ? paceElapsedPercent(limit.resetsAt, window.duration, now) : undefined} />
       <div className="ai-ledger-reset">
@@ -132,19 +137,23 @@ export function CapacityLedger({ providers, now, compact = false, sessions, auto
 
   return (
     <table className={`ai-ledger-table${compact ? ' ai-ledger-table--compact' : ''}`}>
-      <caption className="sr-only">Compare provider capacity</caption>
-      <colgroup><col className="ai-ledger-row-label" /><col span={visible.length} /></colgroup>
+      <caption className="sr-only">Compare provider quota used</caption>
+      <colgroup><col span={visible.length} /></colgroup>
       <thead><tr>
-        <td />
-        {visible.map(provider => <th key={provider.tool.desk} scope="col"><ProviderObservation provider={provider} now={now} /></th>)}
+        {visible.map((provider, index) => <th key={provider.tool.desk} scope="col"><ProviderObservation provider={provider} now={now} openOverview={compact && index === visible.length - 1} /></th>)}
       </tr></thead>
       <tbody>
-        {quotaRows.map(window => <tr key={window.key}>
-          <th scope="row">{window.label}</th>
+        {quotaRows.map(window => <tr key={window.key} data-window={window.key}>
           {visible.map(provider => <td key={provider.tool.desk}><CapacityCell provider={provider} window={window} now={now} compact={compact} /></td>)}
         </tr>)}
-        {sessions && <tr><th scope="row">PC session</th>{visible.map(({ tool }) => <td key={tool.desk}>{sessions(tool)}</td>)}</tr>}
-        {autoResume && <tr><th scope="row">Auto resume</th>{visible.map(({ tool }) => <td key={tool.desk}>{autoResume(tool)}</td>)}</tr>}
+        {(sessions || autoResume) && <tr className="ai-ledger-session-row">
+          {visible.map(({ tool }) => <td key={tool.desk}>
+            <div className="ai-ledger-session-controls" data-provider={tool.desk}>
+              {sessions?.(tool)}
+              {autoResume && <div className="ai-ledger-resume-line"><span>Auto resume</span>{autoResume(tool)}</div>}
+            </div>
+          </td>)}
+        </tr>}
       </tbody>
     </table>
   );
