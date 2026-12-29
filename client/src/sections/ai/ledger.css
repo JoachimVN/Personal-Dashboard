@@ -1,0 +1,540 @@
+.ai-ledger,
+.ai-ledger-table,
+.ai-ledger-nav {
+  --ledger-line: light-dark(#d8dde6, #303640);
+  --ledger-muted: light-dark(#505b6b, #abb4c1);
+  --ledger-surface: light-dark(#f7f8fb, #151920);
+  --ledger-selected: light-dark(#e7eaf1, #292f3a);
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-ledger-nav {
+  top: 0;
+  margin: 0 auto 0.75rem;
+  max-width: 66rem;
+  min-height: 3.25rem;
+  border-bottom: 1px solid var(--ledger-line);
+  background: var(--color-canvas);
+}
+
+.ai-ledger-nav .detail-back {
+  margin-inline-start: -0.35rem;
+}
+
+.ai-ledger {
+  max-width: 66rem;
+  margin-inline: auto;
+  font-size: 0.875rem;
+}
+
+.ai-ledger-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.75rem 2.75rem;
+  align-items: start;
+}
+
+.ai-ledger-main,
+.ai-ledger-rail,
+.ai-ledger-history,
+.ai-ledger-news,
+.ai-ledger-remy {
+  min-width: 0;
+}
+
+.ai-ledger-rail {
+  display: grid;
+  gap: 1.4rem;
+}
+
+.ai-ledger-title {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-block: 0.35rem 0.85rem;
+}
+
+.ai-ledger-title h1 {
+  font-size: clamp(1.75rem, 4vw, 2.25rem);
+  font-weight: 650;
+  letter-spacing: -0.065em;
+  line-height: 1;
+}
+
+.ai-ledger-title p,
+.ai-ledger-next > span,
+.ai-ledger-note {
+  color: var(--ledger-muted);
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+
+.ai-ledger-title p {
+  margin-top: 0.45rem;
+}
+
+.ai-ledger-next {
+  display: grid;
+  justify-items: end;
+  gap: 0.1rem;
+  white-space: nowrap;
+  padding-bottom: 0.05rem;
+}
+
+.ai-ledger-next time {
+  font-size: 1.18rem;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+}
+
+.ai-ledger-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: start;
+}
+
+.ai-ledger-row-label {
+  width: 20%;
+}
+
+.ai-ledger-table :is(th, td) {
+  padding: 0.65rem 0.45rem;
+  overflow-wrap: anywhere;
+  text-align: start;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--ledger-line);
+}
+
+.ai-ledger-table tbody td:has(.ai-ledger-capacity) { vertical-align: top; }
+
+.ai-ledger-table thead :is(th, td) {
+  border-block: 1px solid var(--ledger-line);
+  vertical-align: top;
+  padding-block: 0.35rem 0.6rem;
+}
+
+.ai-ledger-table tr > :first-child {
+  padding-inline-start: 0;
+  color: var(--ledger-muted);
+  font-size: 0.72rem;
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+.ai-ledger-provider {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-weight: 650;
+  font-size: 0.9rem;
+  line-height: 1.2;
+}
+
+.ai-ledger-provider button {
+  margin-inline-start: auto;
+  flex: 0 0 auto;
+}
+
+.ai-ledger-table thead .ai-ledger-note {
+  font-weight: 450;
+}
+
+.ai-ledger-capacity {
+  display: grid;
+  align-content: center;
+  gap: 0.38rem;
+}
+
+.ai-ledger-percent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.2rem;
+  font-size: 1.48rem;
+  font-weight: 640;
+  line-height: 1;
+  letter-spacing: -0.055em;
+}
+
+.ai-ledger-percent[data-limit='true'] {
+  color: light-dark(#a33125, #f3af9f);
+}
+
+.ai-ledger-percent small {
+  color: var(--ledger-muted);
+  font-weight: 450;
+  font-size: 0.65rem;
+  letter-spacing: 0;
+}
+
+.ai-ledger-reset {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.2rem 0.45rem;
+  flex-wrap: wrap;
+  color: var(--ledger-muted);
+  font-size: 0.68rem;
+  line-height: 1.25;
+}
+
+.ai-ledger-count {
+  color: var(--color-ink);
+  white-space: nowrap;
+  font-weight: 650;
+}
+
+.ai-ledger-switch {
+  min-height: 2.35rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.72rem;
+  font-weight: 550;
+  color: var(--ledger-muted);
+}
+
+.ai-ledger-switch:disabled {
+  opacity: 0.7;
+}
+
+.ai-ledger-switch-track {
+  position: relative;
+  width: 2rem;
+  height: 1.15rem;
+  flex: none;
+  border: 1px solid var(--ledger-line);
+  border-radius: 2rem;
+  background: var(--ledger-selected);
+}
+
+.ai-ledger-switch-track::after {
+  position: absolute;
+  content: '';
+  top: 0.125rem;
+  left: 0.125rem;
+  width: 0.78rem;
+  height: 0.78rem;
+  border-radius: 50%;
+  background: var(--ledger-muted);
+}
+
+.ai-ledger-switch[aria-checked='true'] .ai-ledger-switch-track {
+  background: light-dark(#2b6754, #325b4e);
+}
+
+.ai-ledger-switch[aria-checked='true'] .ai-ledger-switch-track::after {
+  left: auto;
+  right: 0.125rem;
+  background: #fff;
+}
+
+.ai-ledger-section-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 1rem;
+  min-height: 2.25rem;
+  margin-bottom: 0.45rem;
+}
+
+.ai-ledger-section-heading h2 {
+  font-size: 1.2rem;
+  font-weight: 640;
+  letter-spacing: -0.035em;
+}
+
+.ai-ledger-queue-group h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.45rem 0.6rem;
+  background: var(--ledger-surface);
+  border-block: 1px solid var(--ledger-line);
+  color: var(--ledger-muted);
+  font-size: 0.72rem;
+  font-weight: 550;
+}
+
+.ai-ledger-queue-group + .ai-ledger-queue-group {
+  margin-top: 0.65rem;
+}
+
+.ai-ledger-queue-group ul {
+  padding-inline: 0.6rem 0.2rem;
+}
+
+.ai-ledger-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.5rem;
+  color: var(--ledger-muted);
+  font-size: 0.75rem;
+}
+
+.ai-ledger-jump:hover,
+.ai-ledger-news a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.ai-ledger-history,
+.ai-ledger-news,
+.ai-ledger-remy {
+  border-top: 1px solid var(--ledger-line);
+  padding-top: 0.65rem;
+}
+
+.ai-ledger-metrics,
+.ai-ledger-legend {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem 0.55rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.45rem;
+}
+
+.ai-ledger-metrics button,
+.ai-ledger-legend button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.1rem;
+  padding-inline: 0.55rem;
+  border: 1px solid transparent;
+  border-radius: 0.3rem;
+  color: var(--ledger-muted);
+  font-size: 0.75rem;
+}
+
+.ai-ledger-metrics button[aria-pressed='true'] {
+  border-color: var(--ledger-line);
+  background: var(--ledger-selected);
+  color: var(--color-ink);
+}
+
+.ai-ledger-legend button[aria-pressed='true'] {
+  color: var(--color-ink);
+}
+
+.ai-ledger-legend button:disabled {
+  opacity: 0.8;
+}
+
+.ai-ledger-legend button > span {
+  border-top-width: 2px;
+  width: 1.15rem;
+}
+
+.ai-ledger-legend > .ai-ledger-note {
+  margin-inline-start: auto;
+}
+
+.ai-ledger-plot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.35rem 0.55rem;
+  margin-block: 0.55rem;
+}
+
+.ai-ledger-plot-area > svg {
+  display: block;
+  width: 100%;
+  height: clamp(5.5rem, 18vw, 8.75rem);
+  overflow: visible;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+
+.ai-ledger-y,
+.ai-ledger-x,
+.ai-ledger-chart-readout {
+  display: flex;
+  justify-content: space-between;
+  color: var(--ledger-muted);
+  font-size: 0.67rem;
+}
+
+.ai-ledger-y {
+  flex-direction: column;
+  text-align: right;
+  margin-block: -0.38rem;
+}
+
+.ai-ledger-x {
+  grid-column: 2;
+}
+
+.ai-ledger-chart-readout {
+  min-height: 1.1rem;
+}
+
+.ai-ledger-news-group {
+  border-bottom: 1px solid var(--ledger-line);
+}
+
+.ai-ledger-news-group summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.55rem;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 550;
+}
+
+.ai-ledger-news-group summary::-webkit-details-marker {
+  display: none;
+}
+
+.ai-ledger-news-group summary::after {
+  content: '+';
+  color: var(--ledger-muted);
+}
+
+.ai-ledger-news-group[open] summary::after {
+  content: '−';
+}
+
+.ai-ledger-news-group summary > span {
+  margin-inline-start: auto;
+  color: var(--ledger-muted);
+  font-size: 0.7rem;
+}
+
+.ai-ledger-news-group li {
+  padding: 0.45rem 0;
+}
+
+.ai-ledger-news-group small {
+  display: block;
+  color: var(--ledger-muted);
+  font-size: 0.7rem;
+}
+
+.ai-ledger-remy {
+  scroll-margin-top: 4rem;
+}
+
+.ai-remy-project,
+.ai-remy-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 0.65rem 1rem;
+  padding-block: 0.55rem;
+}
+
+.ai-remy-project {
+  background: var(--ledger-surface);
+  border-block: 1px solid var(--ledger-line);
+  padding-inline: 0.65rem;
+  font-weight: 650;
+}
+
+.ai-remy-copies {
+  text-align: right;
+}
+
+.ai-remy-evidence {
+  margin-top: 0.65rem;
+  display: grid;
+  gap: 0.85rem 1.6rem;
+}
+
+.ai-remy-evidence h3 {
+  font-size: 0.77rem;
+  font-weight: 650;
+}
+
+.ai-remy-row {
+  border-bottom: 1px solid var(--ledger-line);
+  font-size: 0.76rem;
+  overflow-wrap: anywhere;
+}
+
+.ai-remy-row > time {
+  max-width: 6.2rem;
+  flex: none;
+  text-align: right;
+}
+
+.ai-remy-row small,
+.ai-remy-row > time,
+.ai-remy-project small,
+.ai-remy-evidence summary {
+  color: var(--ledger-muted);
+  font-size: 0.69rem;
+  font-weight: 450;
+}
+
+.ai-remy-evidence summary {
+  align-content: center;
+  min-height: 2.1rem;
+  cursor: pointer;
+}
+
+.ai-ledger :is(button, a, summary, [role='slider']):focus-visible {
+  outline: 2px solid var(--color-accent-ai);
+  outline-offset: 2px;
+}
+
+/* Keep the Safari refresh control's circular keyboard indicator; the rest of
+   the ledger uses the shared focus ring. Never reintroduce a square outline. */
+.ai-ledger .usage-refresh-button:focus-visible { outline: none; }
+
+.dashboard-section-card--ai .section-card-aura {
+  display: none;
+}
+
+.ai-ledger-table--compact .ai-ledger-percent {
+  font-size: 1.22rem;
+}
+
+.ai-ledger-table--compact :is(td, th) {
+  padding-block: 0.53rem;
+}
+
+.ai-ledger-table--compact .ai-ledger-provider {
+  font-size: 0.82rem;
+}
+
+.ai-ledger-sparkline {
+  display: block;
+  width: 100%;
+  height: 4rem;
+  overflow: visible;
+}
+
+@media (min-width: 48rem) {
+  .ai-remy-evidence {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ai-ledger-table :is(th, td) {
+    padding-inline: 0.8rem;
+  }
+}
+
+@media (min-width: 58rem) {
+  .ai-ledger-layout {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  }
+
+  .ai-ledger-rail {
+    padding-top: 0.35rem;
+  }
+
+  .ai-ledger-remy {
+    grid-column: 1 / -1;
+  }
+
+  .ai-ledger-news {
+    grid-column: 1 / -1;
+  }
+}

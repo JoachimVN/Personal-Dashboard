@@ -1,197 +1,117 @@
-import type { AiUsageToolData, DeskTool } from '@personal-dashboard/shared';
-import { motion } from 'motion/react';
-import { relativeTime } from '../../lib/time';
-import { formatCompactNumber } from '../../lib/format';
-import { useWidget } from '../../useWidget';
-import { isWidgetDisabled, StaleBadge, WidgetBody, WidgetShell } from '../../components/WidgetCard';
-import { AiWorkspace, DeskSessionStrip, useDeskSessions, type DeskSessionsState } from './AiWorkspace';
-import { FIVE_HOUR_MS, UsageMeter, WEEKLY_MS, ZeroUsageMeter } from './UsageMeter';
-import { UsageHistoryChart } from './UsageHistoryChart';
-import { AuthRequiredNote } from './AuthRequiredNote';
-import { UsageRefreshButton } from './UsageRefreshButton';
-import { AI_TOOLS } from './tools';
-import type { ToolIconProps } from './ToolIcons';
+import { useState } from 'react';
+import { isWidgetDisabled } from '../../components/WidgetCard';
+import { RemyDetail } from '../remy/RemyDetail';
+import { useRemyAvailability } from '../remy/remyAccess';
 import { AiNews } from './AiNews';
-import { DetailSectionHeading } from '../DetailIntro';
+import { AiWorkspace, DeskSessionStrip, useDeskSessions } from './AiWorkspace';
+import {
+  CapacityLedger, localResetTime, nextCapacityReset, remainingTime, useCapacityProviders, windows,
+  type CapacityProviders, type Tool,
+} from './CapacityLedger';
+import { RecoveryConfirmation, RecoveryControls, RecoveryRow, useCodexRecovery } from './CodexRecoveryPanel';
+import { ProviderSwitch } from './ProviderAutoContinue';
+import { groupRows } from './recoveryRows';
+import { groupRecoverySchedule } from './recoverySchedule';
+import { useResetClock } from './ResetCaption';
+import { UsageHistoryChart } from './UsageHistoryChart';
 
-const DAY_MS = 24 * 60 * 60_000;
-const WEEK_MS = 7 * DAY_MS;
-const MONTH_MS = 30 * DAY_MS;
+function UsageHistory({ providers, now }: Readonly<{ providers: CapacityProviders; now: number }>) {
+  const [key, setKey] = useState<(typeof windows)[number]['key']>('fiveHour');
+  const choices = windows.filter(window => window.key !== 'modelWeekly' ||
+    providers.some(({ envelope }) => envelope?.data?.history.some(point => point.modelWeeklyUsedPercent !== undefined)));
+  const selected = choices.find(window => window.key === key) ?? choices[0];
+  const series = providers.filter(({ envelope, tool }) =>
+    !isWidgetDisabled(envelope) && (selected.key !== 'modelWeekly' || tool.desk === 'claude'),
+  ).map(({ tool, envelope }) => ({
+    id: tool.desk, label: tool.label, color: tool.color, points: envelope?.data?.history ?? [],
+  }));
 
-/** Fallback for when the account-wide quota (behind a flaky, tightly rate-limited endpoint) isn't available. */
-function TokenRow({ label, tokens }: Readonly<{ label: string; tokens: number }>) {
   return (
-    <div className="flex items-baseline text-xs">
-      <span className="text-ink-muted">{label}</span>
-      <span className="ml-auto font-semibold tabular-nums">{formatCompactNumber(tokens)} tokens</span>
-    </div>
+    <section className="ai-ledger-history" aria-labelledby="ai-history-title">
+      <header className="ai-ledger-section-heading"><h2 id="ai-history-title">Usage history</h2></header>
+      <div className="ai-ledger-metrics" role="group" aria-label="History window">
+        {choices.map(window => <button key={window.key} type="button" aria-pressed={selected.key === window.key} onClick={() => setKey(window.key)}>
+          {window.key === 'modelWeekly' ? 'Claude model weekly' : window.label}
+        </button>)}
+      </div>
+      <UsageHistoryChart key={selected.key} series={series} metric={selected.metric} days={selected.days} now={now} />
+    </section>
   );
 }
 
-function WindowUnavailable({
-  label,
-  status,
-  tokens,
-  color,
-}: Readonly<{
-  label: string;
-  status: AiUsageToolData['fiveHourStatus'];
-  tokens?: number;
-  color: string;
-}>) {
-  if (status === 'unlimited') {
-    return (
-      <div className="flex items-baseline text-xs">
-        <span className="text-ink-muted">{label}</span>
-        <span className="ml-auto font-semibold text-emerald-400">Temporarily unlimited</span>
-        {tokens !== undefined && <span className="ml-2 tabular-nums text-ink-faint">{formatCompactNumber(tokens)} tokens</span>}
-      </div>
+export function AiDetail({ anchor }: Readonly<{ anchor?: string }>) {
+  const providers = useCapacityProviders();
+  const sessions = useDeskSessions();
+  const recovery = useCodexRecovery();
+  const remyAccess = useRemyAvailability();
+  const now = useResetClock();
+  const { current, olderExceptions } = groupRows(recovery.data?.pending ?? []);
+  const { scheduled, unscheduled } = groupRecoverySchedule(current, now);
+  const nextReset = nextCapacityReset(providers, now);
+  const claude = recovery.claude;
+  const codexEnabled = recovery.data?.enabled === true;
+
+  function autoResume(tool: Tool) {
+    return tool.desk === 'claude' ? (
+      <ProviderSwitch label={tool.label} checked={claude.data?.managed ? null : claude.data?.enabled ?? null}
+        disabled={claude.busy || !!claude.data?.managed} onChange={claude.change}
+        title="Claude user default on Windows" />
+    ) : (
+      <ProviderSwitch label={tool.label} checked={recovery.data ? codexEnabled : null}
+        disabled={!recovery.fresh || recovery.busy}
+        onChange={() => codexEnabled ? void recovery.run('pause') : recovery.setConfirmResume(true)}
+        title="Codex recovery watcher" />
     );
   }
-  if (tokens === 0) return <ZeroUsageMeter label={label} color={color} />;
-  return tokens !== undefined ? <TokenRow label={label} tokens={tokens} /> : null;
-}
-
-function ToolCard({
-  id,
-  label,
-  color,
-  fastColor,
-  modelColor,
-  iconColor = color,
-  icon: Icon,
-  desk,
-  sessions,
-}: Readonly<{
-  id: string;
-  desk: DeskTool;
-  sessions: DeskSessionsState;
-  label: string;
-  color: string;
-  fastColor: string;
-  modelColor: string;
-  iconColor?: string;
-  icon: React.ComponentType<ToolIconProps>;
-}>) {
-  const { envelope, offline, refresh, refreshing } = useWidget<AiUsageToolData>(id);
-  const usageDisabled = isWidgetDisabled(envelope);
 
   return (
-    <motion.div
-      className={`ai-tool-panel${id === 'ai-usage-codex' ? ' ai-tool-panel--codex' : ''}`}
-      style={{ '--tool-color': color } as React.CSSProperties}
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-    >
-      <WidgetShell
-        title={label}
-        icon={<Icon className="h-3.5 w-3.5 shrink-0" style={{ color: iconColor }} />}
-        badge={usageDisabled ? undefined : (
-          <div className="flex items-center gap-2">
-            <StaleBadge envelope={envelope} />
-            <UsageRefreshButton label={label} refreshing={refreshing} onRefresh={refresh} />
-          </div>
-        )}
-      >
-        <DeskSessionStrip tool={desk} label={label} desk={sessions} />
-        {usageDisabled ? (
-          <p className="text-xs text-ink-faint">Usage isn’t tracked on this machine.</p>
-        ) : (<>
-        <AuthRequiredNote envelope={envelope} />
-        <WidgetBody envelope={envelope} offline={offline}>
-        {(data) =>
-          data.available ? (
-            <div className="space-y-4">
-              {data.fiveHour ? (
-                <UsageMeter
-                  label="5 hours"
-                  limit={data.fiveHour}
-                  tokens={data.tokens?.fiveHour}
-                  color={fastColor}
-                  windowMs={FIVE_HOUR_MS}
-                />
-              ) : (
-                <WindowUnavailable label="5 hours" status={data.fiveHourStatus} tokens={data.tokens?.fiveHour} color={fastColor} />
-              )}
-              {data.weekly ? (
-                <UsageMeter
-                  label="Weekly"
-                  limit={data.weekly}
-                  tokens={data.tokens?.weekly}
-                  color={color}
-                  windowMs={WEEKLY_MS}
-                />
-              ) : (
-                <WindowUnavailable label="Weekly" status={data.weeklyStatus} tokens={data.tokens?.weekly} color={color} />
-              )}
-              {data.modelWeekly && (
-                <UsageMeter
-                  label={`Weekly (${data.modelWeekly.model})`}
-                  limit={data.modelWeekly}
-                  color={modelColor}
-                  windowMs={WEEKLY_MS}
-                />
-              )}
-              {/* Each trend is gated on its window being currently enforced, so a lifted
-                  limit (e.g. Codex's 5-hour) doesn't keep charting stale history. */}
-              {data.fiveHour && (
-                <UsageHistoryChart
-                  points={data.history}
-                  metric="fiveHourUsedPercent"
-                  windowMs={WEEK_MS}
-                  color={fastColor}
-                  caption="5-hour window · last 7 d"
-                  sessionResetsAt={data.fiveHour.resetsAt}
-                  sessionWindowMs={FIVE_HOUR_MS}
-                />
-              )}
-              {data.weekly && (
-                <UsageHistoryChart
-                  points={data.history}
-                  metric="weeklyUsedPercent"
-                  windowMs={MONTH_MS}
-                  color={color}
-                  caption="Weekly window · last 30 d"
-                  sessionResetsAt={data.weekly.resetsAt}
-                  sessionWindowMs={WEEKLY_MS}
-                />
-              )}
-              {data.modelWeekly && (
-                <UsageHistoryChart
-                  points={data.history}
-                  metric="modelWeeklyUsedPercent"
-                  windowMs={WEEKLY_MS}
-                  color={modelColor}
-                  caption={`${data.modelWeekly.model} weekly · last 7 d`}
-                />
-              )}
-              {data.asOf && <p className="text-[11px] text-ink-faint">As of {relativeTime(data.asOf)}</p>}
-            </div>
-          ) : (
-            <p className="text-xs text-ink-faint">No current limit snapshot available on this machine.</p>
-          )
-        }
-        </WidgetBody>
-        </>)}
-      </WidgetShell>
-    </motion.div>
-  );
-}
-
-export function AiDetail() {
-  const sessions = useDeskSessions();
-  return (
-    <div>
+    <div className="ai-ledger">
       <AiWorkspace />
-      <DetailSectionHeading
-        title="Usage by tool"
-        detail="Sessions run on the PC through the Pi. Account quota updates on a slower cadence."
-      />
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {AI_TOOLS.map((tool) => <ToolCard key={tool.id} {...tool} sessions={sessions} />)}
+      <div className="ai-ledger-layout">
+        <section className="ai-ledger-main" aria-labelledby="ai-ledger-title">
+          <header className="ai-ledger-title">
+            <div>
+              <h1 id="ai-ledger-title">Capacity</h1>
+              <span className="sr-only">Usage and resets shown in your local time.</span>
+            </div>
+            {nextReset !== null && <div className="ai-ledger-next">
+              <span>Next reset</span>
+              <time dateTime={new Date(nextReset).toISOString()} title={localResetTime(nextReset, now)}>{remainingTime(nextReset, now)}</time>
+            </div>}
+          </header>
+          <CapacityLedger providers={providers} now={now}
+            sessions={tool => <DeskSessionStrip tool={tool.desk} label={tool.label} desk={sessions} />}
+            autoResume={recovery.visibility === 'visible' ? autoResume : undefined} />
+          <RecoveryConfirmation recovery={recovery} />
+          {remyAccess && <a className="ai-ledger-jump" href="#/ai/remy" onClick={() => {
+            if (anchor !== 'remy') return;
+            const remy = document.getElementById('ai-remy');
+            remy?.focus({ preventScroll: true });
+            remy?.scrollIntoView({ block: 'start' });
+          }}>Remy project activity <span aria-hidden>↓</span></a>}
+        </section>
+        <div className="ai-ledger-rail">
+          <RecoveryControls recovery={recovery} unscheduled={unscheduled} olderExceptions={olderExceptions}
+            scheduled={scheduled.length > 0 && (
+              <div className="ai-ledger-queue-groups">
+                {scheduled.map(([at, rows]) => (
+                  <div className="ai-ledger-queue-group" key={at}>
+                    <h3><time dateTime={new Date(at).toISOString()}>{localResetTime(at, now)}</time>
+                      <span className="ai-ledger-count"><span className="sr-only">In </span>{remainingTime(at, now)}</span>
+                    </h3>
+                    <ul>{rows.map(row => <RecoveryRow key={row.interruptionId} row={row}
+                      busy={!recovery.fresh || recovery.busy}
+                      showRecheck={!recovery.data?.earlyRecheckEnabled || !recovery.data?.liveAccount}
+                      run={(action, id) => void recovery.run(action, id)} />)}</ul>
+                  </div>
+                ))}
+              </div>
+            )} />
+          <UsageHistory providers={providers} now={now} />
+        </div>
+        {remyAccess && <RemyDetail jump={anchor === 'remy'} />}
+        <AiNews variant="ledger" />
       </div>
-      <DetailSectionHeading title="AI news" detail="Official OpenAI and Anthropic announcements, polled every 30 minutes." />
-      <AiNews scrollable />
     </div>
   );
 }

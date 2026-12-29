@@ -1,133 +1,128 @@
-.ai-workspace-heading {
+.ai-workspace {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem 1.5rem;
-  margin: 0.25rem 0 0.875rem;
+  gap: 0.25rem 1rem;
+  align-items: center;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--ledger-line);
 }
 
-.ai-workspace-heading h1 {
-  font-size: clamp(1.875rem, 4vw, 3.125rem);
-  font-weight: 640;
-  letter-spacing: -0.055em;
-  line-height: 1.05;
+.ai-workspace > section {
+  flex: 1 1 auto;
+  border: 0;
+  padding-inline: 0;
+  background: transparent;
 }
+
+.ai-workspace > section > p:first-child { flex: 1 0 auto; }
 
 .ai-desk-link {
   display: inline-flex;
-  min-height: 2.75rem;
+  min-height: 2.5rem;
   align-items: center;
-  gap: 0.4rem;
-  color: var(--color-ink-muted);
-  font-size: 0.875rem;
+  gap: 0.35rem;
+  color: var(--ledger-muted);
+  font-size: 0.75rem;
   font-weight: 550;
 }
 
 .ai-desk-link:hover {
   color: var(--color-ink);
   text-decoration: underline;
-  text-underline-offset: 0.25em;
+  text-underline-offset: 0.2em;
 }
 
-.ai-session {
-  margin-bottom: 1rem;
-  padding-bottom: 0.875rem;
-  border-bottom: 1px solid var(--color-card-border);
+.ai-pc-power {
+  position: relative;
 }
 
-.ai-session-row {
+.ai-pc-power summary {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.2rem;
+  padding-inline: 0.6rem;
+  border: 1px solid var(--ledger-line);
+  border-radius: 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.ai-pc-power summary::-webkit-details-marker {
+  display: none;
+}
+
+.ai-pc-power summary::after {
+  content: '';
+  width: 0.32rem;
+  height: 0.32rem;
+  border-right: 1px solid;
+  border-bottom: 1px solid;
+  transform: translateY(-0.1rem) rotate(45deg);
+}
+
+.ai-pc-power > div {
+  position: absolute;
+  z-index: 5;
+  inset: calc(100% + 0.3rem) 0 auto auto;
+  width: max-content;
+  max-width: min(15rem, 68vw);
+  padding: 0.45rem;
+  border: 1px solid var(--ledger-line);
+  border-radius: 0.45rem;
+  background: var(--ledger-surface);
+}
+
+.ai-session-row,
+.ai-session-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 0.3rem 0.5rem;
+}
+
+.ai-session-row {
   justify-content: space-between;
-  gap: 0.5rem 1rem;
 }
 
-.ai-session-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  font-size: 0.8125rem;
-  font-weight: 550;
-  color: var(--color-ink-muted);
-}
-
-.ai-session-state > span {
-  width: 0.4rem;
-  height: 0.4rem;
-  border-radius: 999px;
-  background: var(--color-ink-faint);
+.ai-session-state,
+.ai-session-note {
+  font-size: 0.72rem;
+  color: var(--ledger-muted);
 }
 
 .ai-session-state[data-state='open'] {
-  color: light-dark(#047857, #86c29e);
-}
-
-.ai-session-state[data-state='open'] > span {
-  background: light-dark(#047857, #86c29e);
-}
-
-.ai-session-state:is([data-state='starting'], [data-state='stopping']) > span {
-  background: light-dark(#a15c07, #f5bf6c);
-}
-
-.ai-session-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+  color: light-dark(#14624d, #a0cdb5);
 }
 
 .ai-session-button {
-  min-height: 2.25rem;
-  border: 1px solid var(--color-card-border);
-  border-radius: 0.5rem;
-  padding: 0 0.7rem;
-  font-size: 0.75rem;
+  min-height: 2.15rem;
+  border: 1px solid var(--ledger-line);
+  border-radius: 0.35rem;
+  padding-inline: 0.48rem;
+  font-size: 0.72rem;
   font-weight: 650;
 }
 
 .ai-session-button:hover:not(:disabled) {
-  background: var(--color-track);
-}
-
-.ai-session-command {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  font-weight: 500;
-  color: var(--color-ink-muted);
-}
-
-.ai-session-command code {
-  white-space: nowrap;
-  color: var(--color-ink);
+  background: var(--ledger-selected);
 }
 
 .ai-session-button--primary {
-  min-width: 4rem;
-  background: var(--color-ink);
-  color: var(--color-canvas);
-}
-
-.ai-session-button--primary:hover:not(:disabled) {
-  background: var(--color-ink);
-  opacity: 0.85;
+  background: var(--ledger-selected);
 }
 
 .ai-session-button--danger {
-  border-color: transparent;
-  background: #a6193c;
-  color: white;
+  background: light-dark(#f8dfde, #602e39);
 }
 
 .ai-session-button:disabled {
   background: transparent;
-  color: var(--color-ink-muted);
+  color: var(--ledger-muted);
 }
 
 .ai-session-note {
-  margin-top: 0.5rem;
-  font-size: 0.75rem;
-  color: var(--color-ink-muted);
+  margin-top: 0.3rem;
 }

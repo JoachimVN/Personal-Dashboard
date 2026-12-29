@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { AiUsageToolData, CommandCenterSlot } from '@personal-dashboard/shared';
 import { UsageSparkline } from '../../../sections/ai/UsageHistoryChart';
-import { FIVE_HOUR_MS, WEEKLY_MS } from '../../../sections/ai/UsageMeter';
+import { WEEKLY_MS } from '../../../sections/ai/UsageMeter';
 import type { AiUsageByTool } from '../useCommandCenterData';
 import { AiToolMark } from './fallback';
 
@@ -18,29 +18,23 @@ export function AiUsageTrend({ render, aiUsage }: Readonly<{
   render: AiUsageRender;
   aiUsage: AiUsageByTool;
 }>): ReactNode {
+  const now = Date.now();
   const lines = render.toolIds
-    .map((toolId) => ({ toolId, data: aiUsage[toolId], history: aiUsage[toolId]?.history }))
-    .filter((line): line is { toolId: AiUsageRender['toolIds'][number]; data: AiUsageToolData; history: NonNullable<AiUsageToolData['history']> } =>
+    .map(toolId => ({ toolId, history: aiUsage[toolId]?.history }))
+    .filter((line): line is { toolId: AiUsageRender['toolIds'][number]; history: AiUsageToolData['history'] } =>
       Boolean(line.history?.length));
   if (!lines.length) return null;
-  return <div className="relative">
-    {lines.map((line, index) => <div key={line.toolId} className={index > 0 ? 'absolute inset-0' : undefined}>
-      <UsageSparkline
-        points={line.history}
-        metric={render.metric === 'fiveHour' ? 'fiveHourUsedPercent' : 'weeklyUsedPercent'}
-        windowMs={render.metric === 'fiveHour' ? DAY_MS : WEEKLY_MS}
-        color={aiToolColor(line.toolId)}
-        sessionResetsAt={render.metric === 'fiveHour' ? line.data.fiveHour?.resetsAt : undefined}
-        sessionWindowMs={render.metric === 'fiveHour' ? FIVE_HOUR_MS : undefined}
-      />
-    </div>)}
-  </div>;
+  return <UsageSparkline now={now}
+    series={lines.map(({ toolId, history }) => ({
+      id: toolId, label: toolId === 'claude' ? 'Claude' : 'Codex', color: aiToolColor(toolId), points: history,
+    }))}
+    metric={render.metric === 'fiveHour' ? 'fiveHourUsedPercent' : 'weeklyUsedPercent'}
+    windowMs={render.metric === 'fiveHour' ? DAY_MS : WEEKLY_MS} />;
 }
 
 export function AiUsageSecondary({ slot, aiUsage }: Readonly<{ slot: CommandCenterSlot; aiUsage: AiUsageByTool }>): ReactNode {
   if (slot.render.type !== 'ai-usage-tool') return null;
-  const trend = AiUsageTrend({ render: slot.render, aiUsage });
-  if (!trend) return null;
+  if (!slot.render.toolIds.some(tool => aiUsage[tool]?.history.length)) return null;
   const toolIds = slot.render.toolIds;
   return <div className="command-secondary-ai mt-4">
     <div className="flex shrink-0 flex-col items-center gap-2">
@@ -48,7 +42,7 @@ export function AiUsageSecondary({ slot, aiUsage }: Readonly<{ slot: CommandCent
     </div>
     <div className="min-w-0 flex-1">
       <p className="command-hero-title text-sm font-semibold text-ink">{slot.title}</p>
-      <div className="mt-2">{trend}</div>
+      <div className="mt-2"><AiUsageTrend render={slot.render} aiUsage={aiUsage} /></div>
       <p className="mt-1.5 text-[11px] tabular-nums text-ink-faint">{slot.detail}</p>
     </div>
   </div>;

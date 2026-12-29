@@ -88,7 +88,47 @@ a fake `pc` and `ssh`):
   dashboard without a login. Anyone who can reach the dashboard can start or stop a session, but
   only you can use one: sessions belong to your Claude / ChatGPT account.
 
-## From the phone (terminal)
+## Codex Auto Resume on the dashboard
+
+The AI page can show and manage the installed Windows Auto Resume watcher's exact
+pending interruptions: its status, original reset deadline and next check,
+pause/resume, cancel one recovery, and request a check now. It never sends a Codex
+continuation directly, stops an active turn, redeems banked resets, reads plugin
+databases, modifies plugin settings files or opens a new listening port.
+
+1. On the signed-in Windows desktop, run `scripts/pc-control/register-codex-recovery.ps1`
+   once. This registers one on-demand **Limited, InteractiveToken** scheduled task.
+   The dashboard uses its existing authenticated Pi-to-PC SSH connection to trigger
+   the fixed worker; the worker calls the documented installed Auto Resume MCP
+   server in the actual desktop session. The Pi needs no additional key. A status
+   read from a noninteractive SSH session cannot reliably see the watcher.
+2. In the Pi **web service** environment (not Funnel/ingest), set
+   `CODEX_RECOVERY_OWNER_LOGIN` to the exact owner Tailscale login,
+   `CODEX_RECOVERY_SERVE_HOST` to the existing private Serve hostname, and
+   `CODEX_RECOVERY_EARLY_RECHECK=1` if automatic early checks are desired.
+   The service must be Linux on loopback only and have the existing local
+   `PC_CONTROL_COMMAND`. Tailscale Serve authenticates and replaces identity
+   headers, and the route further restricts them to the owner and expected host.
+   Guests, public Funnel traffic and other dashboard installs cannot use it.
+3. Restart only the dashboard web service after deploying the code. If the PC is
+   offline or the desktop session unavailable, the panel reports that explicitly.
+
+With early recheck enabled, the Pi reads the **live account limits** (not a cached
+or time-estimated widget value) every 30s while eligible usage-limit interruptions
+are waiting, and observes a fresh blocked-to-allowed transition before their
+original reset. It requests `retry_now` once per exact interruption/reset
+fingerprint, never a direct send. Holds, disabled threads, observe-only, pauses,
+uncertain/missing live quota and cancelled interruptions are excluded; the actual
+watcher revalidates the conversation and continues only under its own safety
+checks. It does not wake a powered-off PC or override a newer/manual turn. A
+successful request means the next check was requested, not that a continuation ran.
+
+Undo: remove the three environment settings and restart the web service; if the
+desktop bridge is no longer wanted, unregister the specific
+`Personal Dashboard - Codex Recovery` scheduled task. Nothing in the Auto Resume
+plugin itself is altered.
+
+## Remote terminal
 Open connect.raspberrypi.com/devices → the Pi → **Remote shell** (Raspberry Pi Connect, no app
 or key needed), then run `desk claude`. `desk` wakes the desktop if it's off, then opens a tmux
 session **on the Pi** that holds `ssh -t desktop`. If the phone drops or the tab closes, Claude

@@ -1,6 +1,6 @@
 import type { AiNewsData, AiNewsProvider } from '@personal-dashboard/shared';
 import { useWidget } from '../../useWidget';
-import { WidgetCard } from '../../components/WidgetCard';
+import { StaleBadge, WidgetBody, WidgetCard } from '../../components/WidgetCard';
 import { relativeTime } from '../../lib/time';
 import { ClaudeIcon, OpenAiIcon } from './ToolIcons';
 import type { ToolIconProps } from './ToolIcons';
@@ -51,8 +51,31 @@ function NewsGroup({
   );
 }
 
-export function AiNews({ scrollable }: Readonly<{ scrollable?: boolean }> = {}) {
+export function AiNews({ scrollable, variant }: Readonly<{ scrollable?: boolean; variant?: 'ledger' }> = {}) {
   const { envelope, offline } = useWidget<AiNewsData>('ai-news');
+
+  if (variant === 'ledger') {
+    if (envelope?.status === 'disabled') return null;
+    return (
+      <section className="ai-ledger-news" aria-labelledby="ai-news-title">
+        <header className="ai-ledger-section-heading"><h2 id="ai-news-title">AI news</h2><StaleBadge envelope={envelope} /></header>
+        <WidgetBody envelope={envelope} offline={offline}>
+          {data => GROUPS.map(({ provider, label, color, icon: Icon }) => {
+            const items = data.items.filter(item => item.provider === provider);
+            return (
+              <details key={provider} className="ai-ledger-news-group">
+                <summary><Icon className="size-4 shrink-0" style={{ color }} />{label} <span>{items.length}</span></summary>
+                {items.length ? <ul>{items.map(item => <li key={item.url}>
+                  <a href={item.url} target="_blank" rel="noreferrer">{item.title}</a>
+                  <small>{item.source} · {relativeTime(item.publishedAt)}</small>
+                </li>)}</ul> : <p className="ai-ledger-note">No recent stories.</p>}
+              </details>
+            );
+          })}
+        </WidgetBody>
+      </section>
+    );
+  }
 
   return (
     <WidgetCard title="AI news" envelope={envelope} offline={offline}>

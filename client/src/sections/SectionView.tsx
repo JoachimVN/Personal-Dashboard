@@ -20,7 +20,9 @@ export function SectionView({ section, anchor }: Readonly<{ section: SectionDef;
       <motion.header
         layoutId={`section-${section.id}`}
         transition={SECTION_MORPH_TRANSITION}
-        className="detail-header glass relative z-10 mb-6 flex items-center gap-3 rounded-[1.5rem] p-3 pr-4 sm:mb-8"
+        className={section.id === 'ai'
+          ? 'detail-header ai-ledger-nav relative z-10 flex items-center gap-3'
+          : 'detail-header glass relative z-10 mb-6 flex items-center gap-3 rounded-[1.5rem] p-3 pr-4 sm:mb-8'}
       >
         <a
           href={OVERVIEW_HREF}
@@ -31,7 +33,7 @@ export function SectionView({ section, anchor }: Readonly<{ section: SectionDef;
         </a>
         <span className="h-7 w-px bg-card-border" />
         <div>
-          <span className="block text-[9px] font-semibold uppercase tracking-[0.2em] text-ink-faint">{section.label}</span>
+          {section.id !== 'ai' && <span className="block text-[9px] font-semibold uppercase tracking-[0.2em] text-ink-faint">{section.label}</span>}
           <motion.p
             layoutId={`section-title-${section.id}`}
             transition={SECTION_MORPH_TRANSITION}

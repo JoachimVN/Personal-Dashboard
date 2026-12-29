@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { deskSessionsSchema, type DeskAction, type DeskSessions, type DeskTool } from '@personal-dashboard/shared';
 import { PcControlWidget } from '../../widgets/PcControlWidget';
+import { AiGlyph } from './AiGlyph';
 import './workspace.css';
 
 const SESSION_TEXT: Record<DeskSessions[DeskTool], string> = {
@@ -25,7 +26,7 @@ export function useDeskSessions() {
     let inFlight = false;
 
     async function checkSessions() {
-      if (inFlight || document.visibilityState === 'hidden') return;
+      if (inFlight || controller.signal.aborted || document.hidden) return;
       inFlight = true;
       try {
         const response = await fetch('/api/desk', { signal: controller.signal });
@@ -38,7 +39,7 @@ export function useDeskSessions() {
       }
     }
 
-    void checkSessions();
+    queueMicrotask(checkSessions);
     const interval = window.setInterval(checkSessions, 8_000);
     document.addEventListener('visibilitychange', checkSessions);
     return () => {
@@ -72,28 +73,15 @@ export function useDeskSessions() {
 
 export type DeskSessionsState = ReturnType<typeof useDeskSessions>;
 
-/** One tool's desk session: its state, the Pi command, and start/stop. Sits inside the tool's usage card. */
+/** One tool's desk session and start/stop controls. */
 export function DeskSessionStrip({ tool, label, desk }: Readonly<{ tool: DeskTool; label: string; desk: DeskSessionsState }>) {
   const { sessions, request, error, run } = desk;
   const [confirmStop, setConfirmStop] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [copyError, setCopyError] = useState(false);
   const state = request?.tool === tool ? (request.action === 'start' ? 'starting' : 'stopping') : sessions?.[tool];
   const canStop = state === 'open' || state === 'starting';
 
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(`desk ${tool}`);
-      setCopied(true);
-      setCopyError(false);
-    } catch {
-      setCopyError(true);
-    }
-  }
-
   const note = error?.tool === tool ? error.text
-    : copyError ? `Run desk ${tool} in the Pi terminal.`
-      : sessions === null ? 'Direct controls are unavailable. Run the command in the Pi terminal.' : null;
+    : sessions === null ? 'Direct controls unavailable.' : null;
 
   return (
     <div className="ai-session">
@@ -109,17 +97,15 @@ export function DeskSessionStrip({ tool, label, desk }: Readonly<{ tool: DeskToo
               <button
                 type="button"
                 className="ai-session-button ai-session-button--danger"
+                aria-label={`Confirm stop ${label}`}
+                disabled={request !== null}
                 onClick={() => { setConfirmStop(false); void run(tool, 'stop', label); }}
               >
-                Stop {label}
+                Stop
               </button>
             </>
           ) : (
             <>
-              <button type="button" className="ai-session-button ai-session-command" aria-label={`Copy desk ${tool} command`} onClick={() => void copy()}>
-                <code>desk {tool}</code>
-                <span role="status">{copied ? 'Copied' : 'Copy'}</span>
-              </button>
               {canStop ? (
                 <button
                   type="button"
@@ -150,17 +136,14 @@ export function DeskSessionStrip({ tool, label, desk }: Readonly<{ tool: DeskToo
   );
 }
 
-/** Page heading plus a slim PC power row. Tool sessions live in each tool's usage card. */
+/** PC power actions and access to the separate Pi terminal. */
 export function AiWorkspace() {
   return (
-    <section aria-labelledby="ai-workspace-title" className="ai-workspace">
-      <header className="ai-workspace-heading">
-        <h1 id="ai-workspace-title">AI workspace</h1>
-        <a className="ai-desk-link" href="https://connect.raspberrypi.com/devices" target="_blank" rel="noreferrer">
-          Open Pi terminal <span aria-hidden>↗</span>
-        </a>
-      </header>
+    <div className="ai-workspace">
       <PcControlWidget variant="row" />
-    </section>
+      <a className="ai-desk-link" href="https://connect.raspberrypi.com/devices" target="_blank" rel="noreferrer">
+        Pi terminal <AiGlyph name="link" className="size-3.5" />
+      </a>
+    </div>
   );
 }

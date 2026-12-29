@@ -9,7 +9,7 @@ export const AI_TOOLS = [
   {
     id: 'ai-usage-claude',
     desk: 'claude',
-    label: 'Claude Code',
+    label: 'Claude',
     color: 'var(--color-claude)',
     fastColor: 'var(--color-claude-fast)',
     modelColor: 'var(--color-claude-model)',

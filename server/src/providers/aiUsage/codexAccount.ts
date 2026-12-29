@@ -15,10 +15,14 @@ const limitsSchema = z.object({
 const responseSchema = z.object({
   rateLimits: limitsSchema.nullish(),
   rateLimitsByLimitId: z.record(z.string(), limitsSchema).nullish(),
+  ordinaryUsageAllowed: z.boolean().nullish(),
 });
 
+/** An authoritative account read, not a carried-forward widget estimate. */
+export type CodexAccountObservation = UsageSnapshot & { ordinaryUsageAllowed?: boolean };
+
 /** Prefer the account bucket; model-specific quotas must not replace account-wide usage. */
-export function parseCodexAccountLimits(value: unknown, now = new Date()): UsageSnapshot {
+export function parseCodexAccountLimits(value: unknown, now = new Date()): CodexAccountObservation {
   const result = responseSchema.parse(value);
   const report = result.rateLimitsByLimitId?.codex ?? result.rateLimits;
   let fiveHour: UsageSnapshot['fiveHour'];
@@ -34,16 +38,17 @@ export function parseCodexAccountLimits(value: unknown, now = new Date()): Usage
     fiveHourStatus: limitStatus(Boolean(fiveHour), available),
     weeklyStatus: limitStatus(Boolean(weekly), available),
     asOf: available ? now.toISOString() : undefined,
+    ...(result.ordinaryUsageAllowed == null ? {} : { ordinaryUsageAllowed: result.ordinaryUsageAllowed }),
   };
 }
 
 /** Read live account limits without opening a thread, starting MCPs, or scraping a terminal. */
-export async function codexAccountSnapshot(signal?: AbortSignal): Promise<UsageSnapshot> {
-  const unknown: UsageSnapshot = { available: false, fiveHourStatus: 'unknown', weeklyStatus: 'unknown' };
+export async function codexAccountSnapshot(signal?: AbortSignal): Promise<CodexAccountObservation> {
+  const unknown: CodexAccountObservation = { available: false, fiveHourStatus: 'unknown', weeklyStatus: 'unknown' };
   if (signal?.aborted) return unknown;
   try {
     const executable = await resolveProbeExecutable('codex');
-    return await new Promise<UsageSnapshot>((resolve) => {
+    return await new Promise<CodexAccountObservation>((resolve) => {
       const child = spawn(executable, ['--no-daemon', 'app-server', '--listen', 'stdio://'], {
         // Account reads don't need project configuration or workspace startup hooks.
         cwd: os.tmpdir(), env: ptyProbeEnv(process.env), windowsHide: true,

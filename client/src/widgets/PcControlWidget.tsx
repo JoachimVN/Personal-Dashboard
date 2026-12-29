@@ -389,7 +389,14 @@ export function PcControlWidget({ variant = 'card' }: Readonly<{ variant?: 'card
     <WidgetBody envelope={envelope} offline={offline} errorFallback={pcErrorFallback}>
       {(pc) => {
         if (offline || envelope?.status === 'stale' || actionInFlight || pc.pendingAction || pc.state === 'booting') return null;
-        if (pc.state === 'online') return <OnlineControls onRun={run} compact={row} />;
+        if (pc.state === 'online') {
+          return row ? (
+            <details className="ai-pc-power">
+              <summary>Power</summary>
+              <div><OnlineControls onRun={run} compact /></div>
+            </details>
+          ) : <OnlineControls onRun={run} />;
+        }
         return (
           <button
             type="button"
@@ -411,15 +418,15 @@ export function PcControlWidget({ variant = 'card' }: Readonly<{ variant?: 'card
         aria-label="Desktop PC power"
         className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-card-border bg-[light-dark(#fafaf8,#151719)] px-4 py-2"
       >
-        <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-          <span className="text-[13px] font-semibold">Desktop PC</span>
+          <p className="flex min-w-0 items-center gap-x-1.5 text-xs whitespace-nowrap">
+            <span className="text-[13px] font-semibold">PC</span>
           {status && (
             <>
-              <span role="status" className="inline-flex items-center gap-1.5 text-ink-muted">
+                <span role="status" title={status.detail} className="inline-flex items-center gap-1.5 text-ink-muted">
                 <span aria-hidden="true" className={`size-1.5 rounded-full ${STATUS_STYLE[status.tone]}`} />
                 {status.title}
+                  <span className="sr-only">. {status.detail}</span>
               </span>
-              <span className="text-ink-faint">{status.detail}</span>
             </>
           )}
         </p>

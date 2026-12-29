@@ -5,6 +5,8 @@ import { z } from 'zod';
 import { PC_ACTIONS, PC_AGENT_ACTIONS, PC_AGENTS, type HueData } from '@personal-dashboard/shared';
 import { createExecRunner, PcActionError } from './providers/pcControl.js';
 import { createDeskRouter } from './deskControl.js';
+import { createCodexRecoveryRouter, createRecoveryBridge, RecoveryMonitor } from './codexRecovery.js';
+import { createClaudeAutoContinueRouter } from './claudeAutoContinue.js';
 import { createPalworldRouter, createWindowsPalworldRunner } from './palworldHost.js';
 import { parseHealthIngestBody } from './healthIngest.js';
 import {
@@ -245,6 +247,21 @@ app.post('/api/hue/sync/:roomId', async (req, res) => {
 const pcActionSchema = z.object({ confirm: z.enum(PC_ACTIONS) });
 
 app.use('/api/desk', createDeskRouter(env.pcControl ? createExecRunner(env.pcControl) : undefined));
+if (env.codexRecovery && env.pcControl?.kind === 'local') {
+  const bridge = createRecoveryBridge(createExecRunner(env.pcControl));
+  const monitor = new RecoveryMonitor(
+    bridge, env.codexRecovery.earlyRecheck,
+    fileURLToPath(new URL('../.data/codex-recovery-rechecks.json', import.meta.url)),
+  );
+  app.use('/api/codex-recovery', createCodexRecoveryRouter(bridge, monitor, env.codexRecovery));
+  app.use('/api/claude-auto-continue', createClaudeAutoContinueRouter(createExecRunner(env.pcControl), env.codexRecovery));
+  if (monitor.enabled) {
+    // Read real live account allowance every 30s only while eligible PC
+    // recoveries exist. Never launch a Codex model request or wake the PC.
+    void monitor.tick();
+    setInterval(() => void monitor.tick(), 30_000).unref();
+  }
+}
 const palworldWindowsScript = process.platform === 'win32'
   ? env.palworldControlScript ?? fileURLToPath(new URL('../../scripts/palworld-control/windows-host.ps1', import.meta.url))
   : undefined;

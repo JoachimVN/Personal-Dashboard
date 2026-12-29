@@ -13,7 +13,6 @@ import { SlotGallery } from './components/command-center/SlotGallery';
 import { ThemeToggle } from './components/ThemeToggle';
 import { GameLinks, Workspaces } from './sections/workspaces/Workspaces';
 import { useWorkspaces } from './sections/workspaces/useWorkspaces';
-import { RemyAccessContext, useRemyAccess, useRemyAvailability } from './sections/remy/remyAccess';
 import type { WorkspaceBoard } from '@personal-dashboard/shared';
 
 /**
@@ -182,7 +181,6 @@ function greetingFor(hour: number): string {
 function Overview({ now, workspaces, jumpToGames }: Readonly<{
   now: Date; workspaces: WorkspaceBoard | null; jumpToGames: boolean;
 }>) {
-  const remyAvailable = useRemyAccess();
   const greeting = greetingFor(now.getHours());
   const runEntrance = !overviewEntranceDone;
   useEffect(() => {
@@ -235,7 +233,7 @@ function Overview({ now, workspaces, jumpToGames }: Readonly<{
         initial={runEntrance ? 'hidden' : false}
         animate="visible"
       >
-        {SECTIONS.filter((section) => section.id !== 'remy' || remyAvailable).map((section) => (
+        {SECTIONS.map((section) => (
           <SectionCard key={section.id} section={section} />
         ))}
       </motion.div>
@@ -247,7 +245,6 @@ function Overview({ now, workspaces, jumpToGames }: Readonly<{
 
 export default function App() {
   const route = useHashRoute();
-  const remyAvailable = useRemyAvailability();
   const workspaces = useWorkspaces();
   const now = useCurrentTime();
   const [devTool] = useState(devToolFromUrl);
@@ -266,17 +263,16 @@ export default function App() {
   }
 
   return (
-    <RemyAccessContext.Provider value={remyAvailable}>
     <SkyTimeContext.Provider value={skyNow}>
     <div
       className="app-shell min-h-screen text-ink selection:bg-(--color-accent-ai)/25"
       style={skyFor(skyNow)}
     >
       <SteamGradientDefs />
-      <BackgroundGlow />
+      {!(route.view === 'section' && route.sectionId === 'ai') && <BackgroundGlow />}
       {devTool === 'sky' && <SkyTimeDebugger minute={skyDebugMinute} onMinuteChange={setSkyDebugMinute} />}
       <AnimatePresence>
-        {route.view === 'section' && (
+        {route.view === 'section' && route.sectionId !== 'ai' && (
           <SectionGlow key={route.sectionId} accentVar={sectionById(route.sectionId).accentVar} />
         )}
       </AnimatePresence>
@@ -300,6 +296,5 @@ export default function App() {
       </main>
     </div>
     </SkyTimeContext.Provider>
-    </RemyAccessContext.Provider>
   );
 }

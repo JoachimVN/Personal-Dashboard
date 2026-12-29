@@ -27,6 +27,8 @@ export interface ServerEnv {
   dashboardPush?: { url: string; secret: string };
   /** How to reach the Raspberry Pi's `pc` CLI for the PC power card (see providers/pcControl.ts). */
   pcControl?: { kind: 'ssh'; host: string } | { kind: 'local'; command: string };
+  /** Strictly opt-in, Pi-local owner-only Auto Resume management via private Tailscale Serve. */
+  codexRecovery?: { ownerLogin: string; serveHost: string; earlyRecheck: boolean };
   palworldControl?: ServerEnv['pcControl'];
   palworldControlScript?: string;
 }
@@ -34,6 +36,15 @@ export interface ServerEnv {
 /** PC_CONTROL_COMMAND (the dashboard runs on the Pi) wins over PC_CONTROL_SSH_HOST (it doesn't). */
 export function parsePcControl(): ServerEnv['pcControl'] {
   return parseControlTarget('PC_CONTROL_COMMAND', 'PC_CONTROL_SSH_HOST');
+}
+
+export function parseCodexRecovery(host: string, pc: ServerEnv['pcControl']): ServerEnv['codexRecovery'] {
+  const ownerLogin = process.env.CODEX_RECOVERY_OWNER_LOGIN?.trim();
+  const serveHost = process.env.CODEX_RECOVERY_SERVE_HOST?.trim();
+  if (!ownerLogin || !serveHost || !/^[a-z0-9.-]+\.ts\.net$/i.test(serveHost) ||
+    pc?.kind !== 'local' || !['127.0.0.1', '::1'].includes(host) ||
+    process.platform !== 'linux') return undefined;
+  return { ownerLogin, serveHost, earlyRecheck: process.env.CODEX_RECOVERY_EARLY_RECHECK === '1' };
 }
 
 function parseControlTarget(commandVariable: string, hostVariable: string): ServerEnv['pcControl'] {
@@ -182,6 +193,7 @@ export function loadEnv(): ServerEnv {
     );
   }
   const host = process.env.HOST ?? '127.0.0.1';
+  const pcControl = parsePcControl();
   const dashboardPush = parseDashboardPush();
   if (host !== '127.0.0.1' && host !== 'localhost') {
     console.warn(
@@ -240,7 +252,8 @@ export function loadEnv(): ServerEnv {
     valorantAlt: parseValorantAlt(),
     sonarCloud: parseSonarCloud(),
     dashboardPush,
-    pcControl: parsePcControl(),
+    pcControl,
+    codexRecovery: parseCodexRecovery(host, pcControl),
     palworldControl: parseControlTarget('PALWORLD_CONTROL_COMMAND', 'PALWORLD_CONTROL_SSH_HOST'),
     palworldControlScript: process.platform === 'win32' ? process.env.PALWORLD_CONTROL_SCRIPT?.trim() || undefined : undefined,
   };

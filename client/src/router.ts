@@ -7,7 +7,10 @@ export type Route = { view: 'overview'; jumpToGames?: boolean } | { view: 'works
 function parseHash(): Route {
   const path = window.location.hash.replace(/^#\/?/, '');
   const [id, anchor] = path.split('/');
-  if (id === 'remy' && import.meta.env.VITE_DEMO === 'true') return { view: 'overview' };
+  if (id === 'remy') {
+    window.history.replaceState(window.history.state, '', '#/ai/remy');
+    return { view: 'section', sectionId: 'ai', anchor: 'remy' };
+  }
   if (id === 'games' && import.meta.env.VITE_DEMO !== 'true') {
     return anchor ? { view: 'workspaces', tab: anchor } : { view: 'overview', jumpToGames: true };
   }
