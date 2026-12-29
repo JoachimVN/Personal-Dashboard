@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { isWidgetDisabled } from '../../components/WidgetCard';
 import { RemyDetail } from '../remy/RemyDetail';
 import { useRemyAvailability } from '../remy/remyAccess';
@@ -44,6 +44,8 @@ export function AiDetail({ anchor }: Readonly<{ anchor?: string }>) {
   const sessions = useDeskSessions();
   const recovery = useCodexRecovery();
   const remyAccess = useRemyAvailability();
+  const [remyOpen, setRemyOpen] = useState(anchor === 'remy');
+  useEffect(() => { if (anchor === 'remy') setRemyOpen(true); }, [anchor]);
   const now = useResetClock();
   const { current, olderExceptions } = groupRows(recovery.data?.pending ?? []);
   const { scheduled, unscheduled } = groupRecoverySchedule(current, now);
@@ -84,6 +86,7 @@ export function AiDetail({ anchor }: Readonly<{ anchor?: string }>) {
             autoResume={recovery.visibility === 'visible' ? autoResume : undefined} />
           <RecoveryConfirmation recovery={recovery} />
           {remyAccess && <a className="ai-ledger-jump" href="#/ai/remy" onClick={() => {
+            setRemyOpen(true);
             if (anchor !== 'remy') return;
             const remy = document.getElementById('ai-remy');
             remy?.focus({ preventScroll: true });
@@ -109,7 +112,7 @@ export function AiDetail({ anchor }: Readonly<{ anchor?: string }>) {
             )} />
           <UsageHistory providers={providers} now={now} />
         </div>
-        {remyAccess && <RemyDetail jump={anchor === 'remy'} />}
+        {remyAccess && <RemyDetail jump={anchor === 'remy'} open={remyOpen} onOpenChange={setRemyOpen} />}
         <AiNews variant="ledger" />
       </div>
     </div>

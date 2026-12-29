@@ -58,8 +58,8 @@ function EvidenceList({ title, entries, empty }: Readonly<{ title: string; entri
   );
 }
 
-export function RemyDetail({ jump }: Readonly<{ jump: boolean }>) {
-  const ref = useRef<HTMLElement>(null);
+export function RemyDetail({ jump, open, onOpenChange }: Readonly<{ jump: boolean; open: boolean; onOpenChange: (open: boolean) => void }>) {
+  const ref = useRef<HTMLDetailsElement>(null);
   const [data, setData] = useState<RemyData | null>(null);
   const [error, setError] = useState(false);
   const [forbidden, setForbidden] = useState(false);
@@ -72,7 +72,7 @@ export function RemyDetail({ jump }: Readonly<{ jump: boolean }>) {
 
   useEffect(() => {
     const section = ref.current;
-    if (!section || forbidden) return;
+    if (!section || forbidden || !open) return;
     const controller = new AbortController();
     let visible = false;
     let inFlight = false;
@@ -130,7 +130,7 @@ export function RemyDetail({ jump }: Readonly<{ jump: boolean }>) {
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', schedule);
     };
-  }, [forbidden]);
+  }, [forbidden, open]);
 
   if (forbidden) return null;
   const snapshot = data?.snapshot;
@@ -138,11 +138,11 @@ export function RemyDetail({ jump }: Readonly<{ jump: boolean }>) {
   const copies = fresh ? snapshot?.nativeCopies : null;
 
   return (
-    <section id="ai-remy" className="ai-ledger-remy" aria-labelledby="ai-remy-title" tabIndex={-1} ref={ref}>
-      <header className="ai-ledger-section-heading">
+    <details id="ai-remy" className="ai-ledger-remy" aria-labelledby="ai-remy-title" tabIndex={-1} ref={ref} open={open} onToggle={event => onOpenChange(event.currentTarget.open)}>
+      <summary className="ai-ledger-section-heading ai-remy-summary">
         <h2 id="ai-remy-title">Remy project activity</h2>
         {snapshot && <span className="ai-ledger-note">{fresh ? 'Observed' : 'Last observed'} <EvidenceTime at={snapshot.observedAt} /></span>}
-      </header>
+      </summary>
       {snapshot ? (
         <>
           <div className="ai-remy-project">
@@ -165,6 +165,6 @@ export function RemyDetail({ jump }: Readonly<{ jump: boolean }>) {
       ) : <p className="ai-ledger-note" role="status">
         {error ? 'Project activity unavailable.' : data ? 'No desktop project observation yet.' : 'Reading project activity…'}
       </p>}
-    </section>
+    </details>
   );
 }

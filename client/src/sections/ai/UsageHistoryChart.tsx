@@ -31,101 +31,106 @@ function Traces({ runs, color, x, dashed }: Readonly<{
   );
 }
 
-export function UsageHistoryChart({ series, metric, days, now }: Readonly<{
-  series: HistorySeries[]; metric: HistoryMetric; days: number; now: number;
+function HistoryPanel({ line, metric, start, now }: Readonly<{
+  line: HistorySeries; metric: HistoryMetric; start: number; now: number;
 }>) {
-  const [isolated, setIsolated] = useState<string | null>(null);
   const [cursor, setCursor] = useState<number | null>(null);
-  const duration = days * 86_400_000;
-  const start = now - duration;
+  const duration = now - start;
   const x = (at: number) => (at - start) / duration * W;
-  const traces = useMemo(() => series.map((line, index) => ({
-    ...line,
-    dashed: index === 1,
-    runs: historyRuns(line.points, metric, start, now),
-  })), [series, metric, start, now]);
-  const visible = traces.filter(line => isolated === null || isolated === line.id);
-  const times = [...new Set(visible.flatMap(line => line.runs.flat().map(point => point.at)))].sort((a, b) => a - b);
-  const selected = times.length && cursor !== null ? times.reduce((best, at) =>
-    Math.abs(at - cursor) < Math.abs(best - cursor) ? at : best,
+  const runs = useMemo(() => historyRuns(line.points, metric, start, now), [line.points, metric, start, now]);
+  const samples = runs.flat();
+  const times = samples.map(point => point.at);
+  const selected = samples.length && cursor !== null ? samples.reduce((best, point) =>
+    Math.abs(point.at - cursor) < Math.abs(best.at - cursor) ? point : best,
   ) : null;
-  const readings = selected === null ? [] : visible.flatMap(line => {
-    const sample = line.runs.flat().find(point => point.at === selected);
-    return sample ? [{ ...line, sample }] : [];
-  });
   const label = selected === null ? 'Use arrow keys to explore recorded samples' :
-    `${dateTime.format(selected)} · ${readings.map(line => `${line.label} ${Math.round(line.sample.percent)}%`).join(' · ')}`;
-
+    `${dateTime.format(selected.at)} · ${Math.round(selected.percent)}% used`;
   return (
-    <div className="ai-ledger-chart">
-      <div role="group" className="ai-ledger-legend" aria-label="Isolate a provider">
-        {traces.map(line => (
-          <button key={line.id} type="button" aria-pressed={isolated === null || isolated === line.id}
-            onClick={() => { setIsolated(current => current === line.id ? null : line.id); setCursor(null); }}
-            disabled={line.runs.length === 0}>
-            <span aria-hidden="true" style={{ borderColor: line.color, borderTopStyle: line.dashed ? 'dashed' : 'solid' }} />
-            {line.label}{line.runs.length === 0 && ' · No samples'}
-          </button>
-        ))}
-        <span className="ai-ledger-note">Last {days} days</span>
+    <section className="ai-ledger-history-panel" data-provider={line.id} aria-label={`${line.label} usage history`}>
+      <header className="ai-ledger-history-provider">
+        <span style={{ backgroundColor: line.color }} aria-hidden="true" />
+        <h3>{line.label}</h3>
+        {!samples.length && <span className="ai-ledger-note">No samples</span>}
+      </header>
+      <div className="ai-ledger-plot">
+        <div aria-hidden="true" className="ai-ledger-y"><span>100%</span><span>50%</span><span>0%</span></div>
+        <div className="ai-ledger-plot-area" role={samples.length ? 'slider' : undefined} tabIndex={samples.length ? 0 : undefined}
+          aria-label={`${line.label} recorded usage over time`}
+          aria-valuemin={samples.length ? 1 : undefined} aria-valuemax={samples.length || undefined}
+          aria-valuenow={samples.length ? selected === null ? samples.length : times.indexOf(selected.at) + 1 : undefined}
+          aria-valuetext={samples.length ? label : undefined}
+          onFocus={() => { if (samples.length) setCursor(current => current ?? times.at(-1)!); }}
+          onBlur={() => setCursor(null)}
+          onKeyDown={event => {
+            if (!samples.length) return;
+            const index = selected === null ? times.length - 1 : times.indexOf(selected.at);
+            const next = event.key === 'ArrowLeft' || event.key === 'ArrowDown' ? Math.max(index - 1, 0)
+              : event.key === 'ArrowRight' || event.key === 'ArrowUp' ? Math.min(index + 1, times.length - 1)
+              : event.key === 'Home' ? 0 : event.key === 'End' ? times.length - 1 : -1;
+            if (next === -1) return;
+            event.preventDefault();
+            setCursor(times[next]);
+          }}>
+          <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true"
+            onPointerDown={event => {
+              if (!samples.length) return;
+              const rect = event.currentTarget.getBoundingClientRect();
+              setCursor(start + (event.clientX - rect.left) / rect.width * duration);
+            }}
+            onPointerMove={event => {
+              if (!samples.length || event.pointerType !== 'mouse') return;
+              const rect = event.currentTarget.getBoundingClientRect();
+              setCursor(start + (event.clientX - rect.left) / rect.width * duration);
+            }}
+            onPointerLeave={event => {
+              if (event.pointerType === 'mouse' && document.activeElement !== event.currentTarget.parentElement) setCursor(null);
+            }}>
+            {[0, H / 2, H].map(y => <line key={y} x1="0" x2={W} y1={y} y2={y} stroke="var(--color-card-border)" vectorEffect="non-scaling-stroke" />)}
+            <Traces runs={runs} color={line.color} x={x} />
+            {selected !== null && <>
+              <line x1={x(selected.at)} x2={x(selected.at)} y1="0" y2={H} stroke="var(--color-ink-muted)" vectorEffect="non-scaling-stroke" />
+              <path d={`M${x(selected.at)},${H * (1 - selected.percent / 100)} h0.01`} stroke={line.color} strokeWidth="5" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+            </>}
+          </svg>
+        </div>
+        <div className="ai-ledger-x" aria-hidden="true">
+          {[start, start + duration / 2, now].map(at => <span key={at}>{day.format(at)}</span>)}
+        </div>
       </div>
-      {times.length === 0 ? <p className="ai-ledger-note">No usage samples in this period.</p> : (
-        <>
-          <div className="ai-ledger-plot">
-            <div aria-hidden="true" className="ai-ledger-y"><span>100%</span><span>50%</span><span>0%</span></div>
-            <div className="ai-ledger-plot-area" role="slider" tabIndex={0} aria-label="Recorded usage over time"
-              aria-valuemin={1} aria-valuemax={times.length}
-              aria-valuenow={selected === null ? times.length : times.indexOf(selected) + 1} aria-valuetext={label}
-              onFocus={() => setCursor(current => current ?? times.at(-1)!)}
-              onBlur={() => setCursor(null)}
-              onKeyDown={event => {
-                const index = selected === null ? times.length - 1 : times.indexOf(selected);
-                const next = event.key === 'ArrowLeft' || event.key === 'ArrowDown' ? Math.max(index - 1, 0)
-                  : event.key === 'ArrowRight' || event.key === 'ArrowUp' ? Math.min(index + 1, times.length - 1)
-                  : event.key === 'Home' ? 0 : event.key === 'End' ? times.length - 1 : -1;
-                if (next === -1) return;
-                event.preventDefault();
-                setCursor(times[next]);
-              }}>
-              <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true"
-                onPointerDown={event => {
-                  const rect = event.currentTarget.getBoundingClientRect();
-                  setCursor(start + (event.clientX - rect.left) / rect.width * duration);
-                }}
-                onPointerMove={event => {
-                  if (event.pointerType !== 'mouse') return;
-                  const rect = event.currentTarget.getBoundingClientRect();
-                  setCursor(start + (event.clientX - rect.left) / rect.width * duration);
-                }}
-                onPointerLeave={event => {
-                  if (event.pointerType === 'mouse' && document.activeElement !== event.currentTarget.parentElement) setCursor(null);
-                }}>
-                {[0, H / 2, H].map(y => <line key={y} x1="0" x2={W} y1={y} y2={y} stroke="var(--color-card-border)" vectorEffect="non-scaling-stroke" />)}
-                {visible.map(line => <Traces key={line.id} runs={line.runs} color={line.color} x={x} dashed={line.dashed} />)}
-                {selected !== null && <line x1={x(selected)} x2={x(selected)} y1="0" y2={H} stroke="var(--color-ink-muted)" vectorEffect="non-scaling-stroke" />}
-              </svg>
-            </div>
-            <div className="ai-ledger-x" aria-hidden="true">
-              {[start, start + duration / 2, now].map(at => <span key={at}>{day.format(at)}</span>)}
-            </div>
-          </div>
-          <p className="ai-ledger-chart-readout">{selected === null ? 'Each provider’s own rolling window' : label}</p>
-        </>
-      )}
-    </div>
+      <p className="ai-ledger-chart-readout">{selected === null ? (samples.length ? '' : 'No recorded samples in this period.') : label}</p>
+    </section>
   );
 }
 
+export function UsageHistoryChart({ series, metric, days, now }: Readonly<{
+  series: HistorySeries[]; metric: HistoryMetric; days: number; now: number;
+}>) {
+  const start = now - days * 86_400_000;
+  return (
+    <div className="ai-ledger-chart">
+      <div className="ai-ledger-history-caption">Last {days} days <span>Same scale · 0–100%</span></div>
+      <div className="ai-ledger-history-grid">
+        {series.map(line => <HistoryPanel key={line.id} line={line} metric={metric} start={start} now={now} />)}
+      </div>
+    </div>
+  );
+}
 export function UsageSparkline({ series, metric, windowMs, now }: Readonly<{
   series: HistorySeries[]; metric: HistoryMetric; windowMs: number; now: number;
 }>) {
   const start = now - windowMs;
   const x = (at: number) => (at - start) / windowMs * W;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="ai-ledger-sparkline" aria-hidden="true">
-      {[0, H / 2, H].map(y => <line key={y} x1="0" x2={W} y1={y} y2={y} stroke="var(--color-card-border)" vectorEffect="non-scaling-stroke" />)}
-      {series.map((line, index) => <Traces key={line.id} runs={historyRuns(line.points, metric, start, now)}
-        color={line.color} dashed={index === 1} x={x} />)}
-    </svg>
+    <div className={`ai-ledger-sparklines${series.length > 1 ? ' ai-ledger-sparklines--multiple' : ''}`}>
+      {series.map(line => (
+        <div key={line.id} data-provider={line.id}>
+          {series.length > 1 && <span className="ai-ledger-sparkline-label" style={{ color: line.color }}>{line.label}</span>}
+          <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="ai-ledger-sparkline" aria-hidden="true">
+            {[0, H / 2, H].map(y => <line key={y} x1="0" x2={W} y1={y} y2={y} stroke="var(--color-card-border)" vectorEffect="non-scaling-stroke" />)}
+            <Traces runs={historyRuns(line.points, metric, start, now)} color={line.color} x={x} />
+          </svg>
+        </div>
+      ))}
+    </div>
   );
 }
