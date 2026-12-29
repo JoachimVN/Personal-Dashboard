@@ -82,7 +82,7 @@ export function AiDetail({ anchor }: Readonly<{ anchor?: string }>) {
             </div>}
           </header>
           <CapacityLedger providers={providers} now={now}
-            sessions={tool => <DeskSessionStrip tool={tool.desk} label={tool.label} desk={sessions} />}
+            sessions={(tool, resume) => <DeskSessionStrip tool={tool.desk} label={tool.label} desk={sessions} autoResume={resume} />}
             autoResume={recovery.visibility === 'visible' ? autoResume : undefined} />
           <RecoveryConfirmation recovery={recovery} />
           {remyAccess && <a className="ai-ledger-jump" href="#/ai/remy" onClick={() => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { deskSessionsSchema, type DeskAction, type DeskSessions, type DeskTool } from '@personal-dashboard/shared';
 import { PcControlWidget } from '../../widgets/PcControlWidget';
 import { AiGlyph } from './AiGlyph';
@@ -77,7 +77,7 @@ export function useDeskSessions() {
 export type DeskSessionsState = ReturnType<typeof useDeskSessions>;
 
 /** One tool's desk session and start/stop controls. */
-export function DeskSessionStrip({ tool, label, desk }: Readonly<{ tool: DeskTool; label: string; desk: DeskSessionsState }>) {
+export function DeskSessionStrip({ tool, label, desk, autoResume }: Readonly<{ tool: DeskTool; label: string; desk: DeskSessionsState; autoResume?: ReactNode }>) {
   const { sessions, request, error, run, recheck } = desk;
   const [confirmStop, setConfirmStop] = useState(false);
   const state = request?.tool === tool ? (request.action === 'start' ? 'starting' : 'stopping') : sessions?.[tool];
@@ -88,11 +88,11 @@ export function DeskSessionStrip({ tool, label, desk }: Readonly<{ tool: DeskToo
 
   return (
     <div className="ai-session">
-      <div className="ai-session-row">
         <p role="status" className="ai-session-state" data-state={state}>
           <span aria-hidden="true" />
           {state ? SESSION_TEXT[state] : sessions === undefined ? 'Checking session…' : 'Status unavailable'}
         </p>
+      <div className="ai-session-row">
         <div className="ai-session-actions">
           {confirmStop && canStop ? (
             <>
@@ -135,6 +135,7 @@ export function DeskSessionStrip({ tool, label, desk }: Readonly<{ tool: DeskToo
             </>
           )}
         </div>
+        {autoResume && <div className="ai-ledger-resume-line"><span>Auto resume</span>{autoResume}</div>}
       </div>
       {note && <p className="ai-session-note" role={error?.tool === tool ? 'alert' : undefined}>{note}</p>}
     </div>

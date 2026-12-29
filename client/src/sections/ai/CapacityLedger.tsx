@@ -53,7 +53,7 @@ function readData({ envelope }: Provider) {
   return envelope?.status === 'ready' || envelope?.status === 'stale' ? envelope.data : undefined;
 }
 
-function ProviderObservation({ provider, now, openOverview }: Readonly<{ provider: Provider; now: number; openOverview?: boolean }>) {
+function ProviderObservation({ provider, now }: Readonly<{ provider: Provider; now: number }>) {
   const { tool, envelope, offline, refresh, refreshing } = provider;
   const data = readData(provider);
   const disabled = isWidgetDisabled(envelope);
@@ -72,7 +72,6 @@ function ProviderObservation({ provider, now, openOverview }: Readonly<{ provide
       <div className="ai-ledger-provider" title={observed ? `Account reading: ${timestamp.format(new Date(observed))}` : undefined}>
         <ProviderIcon tool={tool} /><span>{tool.label}</span>
         {!disabled && <UsageRefreshButton label={tool.label} refreshing={refreshing} onRefresh={refresh} />}
-        {openOverview && <a href="#/ai" className="ai-ledger-open-page" aria-label="Open full AI page" title="Open full AI page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12" /></svg></a>}
       </div>
       {status && <div className="ai-ledger-note">
         {status}{observed && <> · <time dateTime={observed} title={timestamp.format(new Date(observed))}>{localResetTime(Date.parse(observed), now)}</time></>}
@@ -129,7 +128,7 @@ export function nextCapacityReset(providers: CapacityProviders, now: number) {
 
 export function CapacityLedger({ providers, now, compact = false, sessions, autoResume }: Readonly<{
   providers: Provider[]; now: number; compact?: boolean;
-  sessions?: (tool: Tool) => ReactNode; autoResume?: (tool: Tool) => ReactNode;
+  sessions?: (tool: Tool, resume?: ReactNode) => ReactNode; autoResume?: (tool: Tool) => ReactNode;
 }>) {
   const visible = compact ? providers.filter(provider => !isWidgetDisabled(provider.envelope)) : providers;
   const quotaRows = windows.filter(({ key }) => key !== 'modelWeekly' || visible.some(provider => readData(provider)?.modelWeekly));
@@ -140,7 +139,7 @@ export function CapacityLedger({ providers, now, compact = false, sessions, auto
       <caption className="sr-only">Compare provider quota used</caption>
       <colgroup><col span={visible.length} /></colgroup>
       <thead><tr>
-        {visible.map((provider, index) => <th key={provider.tool.desk} scope="col"><ProviderObservation provider={provider} now={now} openOverview={compact && index === visible.length - 1} /></th>)}
+        {visible.map(provider => <th key={provider.tool.desk} scope="col"><ProviderObservation provider={provider} now={now} /></th>)}
       </tr></thead>
       <tbody>
         {quotaRows.map(window => <tr key={window.key} data-window={window.key}>
@@ -149,8 +148,7 @@ export function CapacityLedger({ providers, now, compact = false, sessions, auto
         {(sessions || autoResume) && <tr className="ai-ledger-session-row">
           {visible.map(({ tool }) => <td key={tool.desk}>
             <div className="ai-ledger-session-controls" data-provider={tool.desk}>
-              {sessions?.(tool)}
-              {autoResume && <div className="ai-ledger-resume-line"><span>Auto resume</span>{autoResume(tool)}</div>}
+              {sessions ? sessions(tool, autoResume?.(tool)) : autoResume && <div className="ai-ledger-resume-line"><span>Auto resume</span>{autoResume(tool)}</div>}
             </div>
           </td>)}
         </tr>}

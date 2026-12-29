@@ -1,10 +1,10 @@
 .ai-ledger,
 .ai-ledger-table,
 .ai-ledger-nav {
-  --ledger-line: light-dark(#d8dde6, #303640);
-  --ledger-muted: light-dark(#505b6b, #abb4c1);
-  --ledger-surface: light-dark(#f7f8fb, #151920);
-  --ledger-selected: light-dark(#e7eaf1, #292f3a);
+  --ledger-line: var(--color-card-border);
+  --ledger-muted: var(--color-ink-muted);
+  --ledger-surface: light-dark(#f2f4f8, #11141c);
+  --ledger-selected: var(--color-track);
   font-variant-numeric: tabular-nums;
 }
 
@@ -587,9 +587,11 @@
 /* One operational row; provider controls are grouped with their own session. */
 .ai-ledger-session-row td { vertical-align: top; padding-block: .4rem; }
 .ai-ledger-session-controls { display: grid; gap: .1rem; min-width: 0; }
-.ai-ledger-session-controls .ai-session-row { min-height: 2.1rem; gap: .22rem; }
-.ai-ledger-session-controls .ai-session-state { line-height: 1.2; }
-.ai-ledger-resume-line { display: flex; align-items: center; gap: .25rem; justify-content: space-between; min-width: 0; font-size: .67rem; line-height: 1.15; color: var(--ledger-muted); }
+.ai-ledger-session-controls .ai-session-row { min-height: 2.15rem; gap: .22rem; flex-wrap: nowrap; align-items: center; }
+.ai-ledger-session-controls .ai-session-state { line-height: 1.2; margin-bottom: .2rem; }
+.ai-ledger-session-controls .ai-session-actions { flex: 0 1 auto; min-width: 0; }
+.ai-ledger-session-controls .ai-session-button { min-height: 2.15rem; padding-inline: .4rem; }
+.ai-ledger-resume-line { display: flex; align-items: center; gap: .25rem; justify-content: flex-end; min-width: 0; font-size: .67rem; line-height: 1.15; color: var(--ledger-muted); }
 .ai-ledger-resume-line .ai-ledger-switch { min-height: 2rem; gap: .25rem; }
 .ai-ledger-resume-line .ai-ledger-switch-track { width: 2rem; }
 
@@ -627,8 +629,5 @@
 
 .dashboard-section-card--ai { padding-block: .85rem; }
 .ai-ledger-table--compact thead :is(th, td) { border-top: 0; padding-top: 0; }
-.ai-ledger-open-page { display: inline-flex; align-items: center; justify-content: center; min-width: 1.7rem; min-height: 2rem; flex: 0 0 auto; color: var(--ledger-muted); }
-.ai-ledger-open-page svg { width: 1rem; height: 1rem; }
-.ai-ledger-open-page:hover { color: var(--color-ink); }
 .ai-ledger-table--compact .ai-ledger-provider { gap: .2rem; }
 .ai-ledger-table--compact .ai-ledger-provider .usage-refresh-button { width: 2rem; }
