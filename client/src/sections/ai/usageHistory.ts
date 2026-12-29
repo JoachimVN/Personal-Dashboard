@@ -37,3 +37,23 @@ export function historyRuns(points: UsageHistoryPoint[], metric: HistoryMetric, 
   }
   return result;
 }
+
+/** Pick the nearest real recorded sample. The history runs are chronologically sorted;
+ * a binary search keeps repeated mobile drag updates inexpensive. */
+export function nearestHistoryIndex(samples: readonly HistorySample[], target: number): number {
+  if (!samples.length) return -1;
+  let low = 0;
+  let high = samples.length - 1;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (samples[mid].at < target) low = mid + 1;
+    else high = mid;
+  }
+  return low > 0 && target - samples[low - 1].at <= samples[low].at - target ? low - 1 : low;
+}
+
+export function historyGesture(dx: number, dy: number): 'pending' | 'horizontal' | 'vertical' {
+  const x = Math.abs(dx), y = Math.abs(dy);
+  if (Math.max(x, y) < 7) return 'pending';
+  return x > y ? 'horizontal' : 'vertical';
+}

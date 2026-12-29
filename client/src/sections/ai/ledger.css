@@ -30,7 +30,7 @@
 .ai-ledger-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1.75rem 2.75rem;
+  gap: 1.15rem 2rem;
   align-items: start;
 }
 
@@ -44,7 +44,7 @@
 
 .ai-ledger-rail {
   display: grid;
-  gap: 1.4rem;
+  gap: .65rem;
 }
 
 .ai-ledger-title {
@@ -52,13 +52,13 @@
   align-items: end;
   justify-content: space-between;
   gap: 1rem;
-  margin-block: 0.35rem 0.85rem;
+  margin-block: .25rem .55rem;
 }
 
 .ai-ledger-title h1 {
-  font-size: clamp(1.75rem, 4vw, 2.25rem);
+  font-size: clamp(1.45rem, 3.5vw, 1.75rem);
   font-weight: 650;
-  letter-spacing: -0.065em;
+  letter-spacing: -0.04em;
   line-height: 1;
 }
 
@@ -241,7 +241,7 @@
 }
 
 .ai-ledger-section-heading h2 {
-  font-size: 1.2rem;
+  font-size: 1.05rem;
   font-weight: 640;
   letter-spacing: -0.035em;
 }
@@ -529,6 +529,7 @@
     padding-top: 0.35rem;
   }
 
+  .ai-ledger-history,
   .ai-ledger-remy {
     grid-column: 1 / -1;
   }
@@ -568,7 +569,7 @@
 }
 .ai-ledger-history-provider > .ai-ledger-note { margin-left: auto; }
 .ai-ledger-history-panel .ai-ledger-plot { margin-block: .7rem .15rem; }
-.ai-ledger-history-panel .ai-ledger-plot-area > svg { height: 6.5rem; }
+.ai-ledger-history-panel .ai-ledger-plot-area > svg { height: clamp(7.5rem, 26vw, 10rem); pointer-events: none; }
 .ai-ledger-history-panel .ai-ledger-chart-readout { font-variant-numeric: tabular-nums; }
 .ai-ledger-sparklines--multiple { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
 .ai-ledger-sparklines--multiple > div { min-width: 0; }
@@ -587,10 +588,10 @@
 /* One operational row; provider controls are grouped with their own session. */
 .ai-ledger-session-row td { vertical-align: top; padding-block: .4rem; }
 .ai-ledger-session-controls { display: grid; gap: .1rem; min-width: 0; }
-.ai-ledger-session-controls .ai-session-row { min-height: 2.15rem; gap: .22rem; flex-wrap: nowrap; align-items: center; }
+.ai-ledger-session-controls .ai-session-row { min-height: 2.15rem; gap: .22rem .35rem; flex-wrap: wrap; align-items: center; }
 .ai-ledger-session-controls .ai-session-state { line-height: 1.2; margin-bottom: .2rem; }
-.ai-ledger-session-controls .ai-session-actions { flex: 0 1 auto; min-width: 0; }
-.ai-ledger-session-controls .ai-session-button { min-height: 2.15rem; padding-inline: .4rem; }
+.ai-ledger-session-controls .ai-session-actions { flex: 0 0 auto; min-width: 0; }
+.ai-ledger-session-controls .ai-session-button { min-height: 2.15rem; min-width: 2.65rem; padding-inline: .45rem; white-space: nowrap; overflow-wrap: normal; word-break: normal; flex: 0 0 auto; }
 .ai-ledger-resume-line { display: flex; align-items: center; gap: .25rem; justify-content: flex-end; min-width: 0; font-size: .67rem; line-height: 1.15; color: var(--ledger-muted); }
 .ai-ledger-resume-line .ai-ledger-switch { min-height: 2rem; gap: .25rem; }
 .ai-ledger-resume-line .ai-ledger-switch-track { width: 2rem; }
@@ -631,3 +632,31 @@
 .ai-ledger-table--compact thead :is(th, td) { border-top: 0; padding-top: 0; }
 .ai-ledger-table--compact .ai-ledger-provider { gap: .2rem; }
 .ai-ledger-table--compact .ai-ledger-provider .usage-refresh-button { width: 2rem; }
+
+/* Compact outline of the page: account capacity, recovery, then full-width history. */
+.ai-ledger .ai-workspace { margin-bottom: .65rem; }
+.ai-ledger-rail > section { padding-top: .15rem; }
+.ai-ledger-history-heading { gap: .35rem .75rem; margin-bottom: .4rem; }
+.ai-ledger-history-heading .ai-ledger-metrics { margin: 0; gap: .15rem; }
+.ai-ledger-history-heading .ai-ledger-metrics button { min-height: 2.2rem; font-size: .73rem; padding-inline: .55rem; white-space: nowrap; }
+.ai-ledger-history-caption { margin-top: .35rem; margin-bottom: .65rem; font-size: .72rem; }
+.ai-ledger-history-grid { gap: 1.2rem; }
+.ai-ledger-history-provider { align-items: center; gap: .35rem; }
+.ai-ledger-history-provider h3 { font-weight: 650; }
+.ai-ledger-history-provider .ai-ledger-chart-readout { margin-inline-start: auto; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; column-gap: .45rem; row-gap: .12rem; min-width: 0; text-align: right; line-height: 1.15; }
+.ai-ledger-chart-readout strong { font-size: .96rem; font-weight: 650; white-space: nowrap; }
+.ai-ledger-reading-date { color: var(--ledger-muted); font-size: .68rem; font-weight: 450; line-height: 1.3; }
+.ai-ledger-plot-area { touch-action: pan-y pinch-zoom; cursor: crosshair; user-select: none; -webkit-user-select: none; min-width: 0; }
+.ai-ledger-plot-area svg { touch-action: inherit; }
+.ai-ledger-history-panel .ai-ledger-plot { margin-top: .65rem; margin-bottom: .15rem; }
+@media (max-width: 48rem) {
+  .ai-ledger-layout { gap: 1rem; }
+  .ai-ledger-history-grid { gap: .9rem; }
+  .ai-ledger-history-panel + .ai-ledger-history-panel { padding-top: .7rem; }
+}
+@media (min-width: 58rem) { .ai-ledger-rail > section { border-top: 0; padding-top: 0; } }
+
+.ai-ledger-session-controls .ai-ledger-resume-line { flex: 1 1 4.2rem; }
+.ai-ledger-resume-line > span { min-width: 0; overflow-wrap: normal; word-break: normal; }
+.ai-ledger-resume-line .ai-ledger-switch { flex: 0 0 auto; }
+.ai-ledger-session-controls .ai-ledger-resume-line:has(.ai-ledger-switch > span:not(.ai-ledger-switch-track)) { flex-basis: auto; }

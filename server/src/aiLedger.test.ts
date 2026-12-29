@@ -1,12 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import type { RecoveryPending, UsageHistoryPoint } from '@personal-dashboard/shared';
 import { groupRecoverySchedule } from '../../client/src/sections/ai/recoverySchedule';
-import { historyRuns } from '../../client/src/sections/ai/usageHistory';
+import { historyGesture, historyRuns, nearestHistoryIndex } from '../../client/src/sections/ai/usageHistory';
 
 const base = Date.parse('2026-12-28T12:00:00Z');
 const iso = (minutes: number) => new Date(base + minutes * 60_000).toISOString();
 
 describe('AI capacity ledger', () => {
+  it('selects only the nearest real sample and distinguishes vertical scroll from horizontal scrub', () => {
+    const points = [{ at: 10, percent: 5 }, { at: 20, percent: 15 }, { at: 100, percent: 90 }];
+    expect(nearestHistoryIndex(points, 0)).toBe(0);
+    expect(nearestHistoryIndex(points, 16)).toBe(1);
+    expect(nearestHistoryIndex(points, 60)).toBe(1);
+    expect(nearestHistoryIndex(points, 61)).toBe(2);
+    expect(nearestHistoryIndex(points, 200)).toBe(2);
+    expect(nearestHistoryIndex([], 5)).toBe(-1);
+    expect(historyGesture(4, 3)).toBe('pending');
+    expect(historyGesture(-30, 9)).toBe('horizontal');
+    expect(historyGesture(5, -30)).toBe('vertical');
+    expect(historyGesture(12, 12)).toBe('vertical');
+  });
+
   it('groups ordinary waits by their own deadline and keeps overdue and exceptional rows actionable', () => {
     const wait = (id: string, minutes: number | null, overlays: string[] = []): RecoveryPending => ({
       interruptionId: id, threadId: id, name: null, state: 'waiting_reset', overlays,

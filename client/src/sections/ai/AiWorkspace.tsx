@@ -5,11 +5,11 @@ import { AiGlyph } from './AiGlyph';
 import './workspace.css';
 
 const SESSION_TEXT: Record<DeskSessions[DeskTool], string> = {
-  idle: 'No session',
+  idle: 'No remote session',
   starting: 'Connecting to the PC…',
-  open: 'Session open',
+  open: 'Remote session open',
   stopping: 'Stopping…',
-  ended: 'Session ended',
+  ended: 'Remote session closed',
 };
 
 type DeskRequest = { tool: DeskTool; action: DeskAction };
@@ -88,7 +88,7 @@ export function DeskSessionStrip({ tool, label, desk, autoResume }: Readonly<{ t
 
   return (
     <div className="ai-session">
-        <p role="status" className="ai-session-state" data-state={state}>
+        <p role="status" className={`ai-session-state${state === 'idle' || state === 'ended' ? ' sr-only' : ''}`} data-state={state}>
           <span aria-hidden="true" />
           {state ? SESSION_TEXT[state] : sessions === undefined ? 'Checking session…' : 'Status unavailable'}
         </p>
@@ -126,6 +126,7 @@ export function DeskSessionStrip({ tool, label, desk, autoResume }: Readonly<{ t
                   type="button"
                   className="ai-session-button ai-session-button--primary"
                   aria-label={`Start ${label}`}
+                  title={`Start a dashboard-managed remote session for ${label}`}
                   disabled={(state !== 'idle' && state !== 'ended') || request !== null}
                   onClick={() => void run(tool, 'start', label)}
                 >
