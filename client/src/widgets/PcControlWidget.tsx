@@ -347,7 +347,7 @@ function pcErrorFallback(entry: WidgetEnvelope<PcControlData>) {
 
 /** `card` is the full widget with coding agents; `row` is a slim power strip (AI page). */
 export function PcControlWidget({ variant = 'card' }: Readonly<{ variant?: 'card' | 'row' }> = {}) {
-  const { envelope, offline, refetch } = useWidget<PcControlData>('pc-control');
+  const { envelope, offline, refetch, refresh, refreshing } = useWidget<PcControlData>('pc-control');
   const [actionInFlight, setActionInFlight] = useState<PcAction | 'agent' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -374,7 +374,7 @@ export function PcControlWidget({ variant = 'card' }: Readonly<{ variant?: 'card
 
   const data = envelope?.data;
   let status = data ? describePc(data, now) : null;
-  if (data && (offline || envelope?.status === 'stale')) {
+  if (offline || envelope?.status === 'stale' || envelope?.status === 'error') {
     status = {
       title: 'Unavailable',
       detail: offline ? 'Can’t reach the dashboard server.' : 'Can’t get a current status from the Raspberry Pi.',
@@ -385,7 +385,11 @@ export function PcControlWidget({ variant = 'card' }: Readonly<{ variant?: 'card
   }
 
   const row = variant === 'row';
-  const controls = (
+  const controls = status?.title === 'Unavailable' ? (
+    <button type="button" disabled={refreshing} className={row ? COMPACT_BUTTON : `${SECONDARY_BUTTON} w-full`} onClick={() => void refresh()}>
+      {refreshing ? 'Checking…' : 'Check status'}
+    </button>
+  ) : (
     <WidgetBody envelope={envelope} offline={offline} errorFallback={pcErrorFallback}>
       {(pc) => {
         if (offline || envelope?.status === 'stale' || actionInFlight || pc.pendingAction || pc.state === 'booting') return null;

@@ -20,6 +20,8 @@ export function useDeskSessions() {
   const [request, setRequest] = useState<DeskRequest | null>(null);
   const [error, setError] = useState<{ tool: DeskTool; text: string } | null>(null);
 
+  const [statusCheck, setStatusCheck] = useState(0);
+
   useEffect(() => {
     if (request) return;
     const controller = new AbortController();
@@ -47,7 +49,7 @@ export function useDeskSessions() {
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', checkSessions);
     };
-  }, [request]);
+  }, [request, statusCheck]);
 
   const run = useCallback(async (tool: DeskTool, action: DeskAction, label: string) => {
     setRequest({ tool, action });
@@ -68,14 +70,15 @@ export function useDeskSessions() {
     }
   }, []);
 
-  return { sessions, request, error, run };
+  const recheck = () => { setSessions(undefined); setStatusCheck((check) => check + 1); };
+  return { sessions, request, error, run, recheck };
 }
 
 export type DeskSessionsState = ReturnType<typeof useDeskSessions>;
 
 /** One tool's desk session and start/stop controls. */
 export function DeskSessionStrip({ tool, label, desk }: Readonly<{ tool: DeskTool; label: string; desk: DeskSessionsState }>) {
-  const { sessions, request, error, run } = desk;
+  const { sessions, request, error, run, recheck } = desk;
   const [confirmStop, setConfirmStop] = useState(false);
   const state = request?.tool === tool ? (request.action === 'start' ? 'starting' : 'stopping') : sessions?.[tool];
   const canStop = state === 'open' || state === 'starting';
@@ -106,7 +109,9 @@ export function DeskSessionStrip({ tool, label, desk }: Readonly<{ tool: DeskToo
             </>
           ) : (
             <>
-              {canStop ? (
+              {sessions === null ? (
+                <button type="button" className="ai-session-button" aria-label={`Check ${label} session status`} disabled={request !== null} onClick={recheck}>Check status</button>
+              ) : canStop ? (
                 <button
                   type="button"
                   className="ai-session-button"
