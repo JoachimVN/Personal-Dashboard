@@ -158,8 +158,12 @@
   letter-spacing: -0.055em;
 }
 
-.ai-ledger-percent[data-limit='true'] {
+.ai-ledger-percent[data-limit='true'][data-provider='claude'] {
   color: light-dark(#a33125, #f3af9f);
+}
+
+.ai-ledger-percent[data-limit='true'][data-provider='codex'] {
+  color: light-dark(#4654c7, #b1aeff);
 }
 
 .ai-ledger-percent small {

@@ -104,7 +104,7 @@ function CapacityCell({ provider, window, now, compact }: Readonly<{
   return (
     <div className="ai-ledger-capacity">
       {window.key === 'modelWeekly' && <p className="ai-ledger-note">{data.modelWeekly?.model}</p>}
-      <div className="ai-ledger-percent" data-limit={limit.usedPercent >= 100}>{Math.round(limit.usedPercent)}%<small>used</small></div>
+      <div className="ai-ledger-percent" data-provider={provider.tool.desk} data-limit={limit.usedPercent >= 100}>{Math.round(limit.usedPercent)}%<small>used</small></div>
       <UsageBar color={provider.tool[window.color]} percent={limit.usedPercent}
         pace={!elapsed ? paceElapsedPercent(limit.resetsAt, window.duration, now) : undefined} />
       <div className="ai-ledger-reset">
