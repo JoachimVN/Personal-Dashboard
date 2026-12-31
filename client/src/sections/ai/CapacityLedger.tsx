@@ -4,7 +4,7 @@ import { isWidgetDisabled } from '../../components/WidgetCard';
 import { formatCompactNumber } from '../../lib/format';
 import { useWidget, type WidgetState } from '../../useWidget';
 import { AuthRequiredNote } from './AuthRequiredNote';
-import { describeReset, quotaReportPredatesElapsedReset } from './resetTime';
+import { describeReset, formatLocalTimestamp, quotaReportPredatesElapsedReset } from './resetTime';
 import { AI_TOOLS } from './tools';
 import { FIVE_HOUR_MS, WEEKLY_MS, UsageBar, paceElapsedPercent } from './UsageMeter';
 import { UsageRefreshButton } from './UsageRefreshButton';
@@ -19,10 +19,6 @@ export const windows = [
   { key: 'weekly', metric: 'weeklyUsedPercent', label: 'Weekly', duration: WEEKLY_MS, days: 30, color: 'color' },
   { key: 'modelWeekly', metric: 'modelWeeklyUsedPercent', label: 'Model weekly', duration: WEEKLY_MS, days: 7, color: 'modelColor' },
 ] as const;
-
-export const date = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-export const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
-const timestamp = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 export function remainingTime(at: number, now: number) {
   const minutes = Math.ceil((at - now) / 60_000);
@@ -69,12 +65,12 @@ function ProviderObservation({ provider, now }: Readonly<{ provider: Provider; n
 
   return (
     <>
-      <div className="ai-ledger-provider" title={observed ? `Account reading: ${timestamp.format(new Date(observed))}` : undefined}>
+      <div className="ai-ledger-provider" title={observed ? `Account reading: ${formatLocalTimestamp(new Date(observed))}` : undefined}>
         <ProviderIcon tool={tool} /><span>{tool.label}</span>
         {!disabled && <UsageRefreshButton label={tool.label} refreshing={refreshing} onRefresh={refresh} />}
       </div>
       {status && <div className="ai-ledger-note">
-        {status}{observed && <> · <time dateTime={observed} title={timestamp.format(new Date(observed))}>{localResetTime(Date.parse(observed), now)}</time></>}
+        {status}{observed && <> · <time dateTime={observed} title={formatLocalTimestamp(new Date(observed))}>{localResetTime(Date.parse(observed), now)}</time></>}
       </div>}
       <AuthRequiredNote envelope={envelope} />
     </>
@@ -112,7 +108,7 @@ function CapacityCell({ provider, window, now, compact }: Readonly<{
       <UsageBar color={provider.tool[window.color]} percent={limit.usedPercent}
         pace={!elapsed ? paceElapsedPercent(limit.resetsAt, window.duration, now) : undefined} />
       <div className="ai-ledger-reset">
-        <time dateTime={limit.resetsAt} title={timestamp.format(at)}>{elapsed ? 'Reported reset · ' : ''}{reset?.clock}</time>
+        <time dateTime={limit.resetsAt} title={formatLocalTimestamp(at)}>{elapsed ? 'Reported reset · ' : ''}{reset?.clock}</time>
         {!elapsed && <span className="ai-ledger-count"><span className="sr-only">Resets in </span>{remainingTime(at, now)}</span>}
       </div>
       {!compact && tokens !== undefined && <p className="ai-ledger-note">{formatCompactNumber(tokens)} tokens</p>}

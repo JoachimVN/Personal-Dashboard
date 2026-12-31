@@ -1,11 +1,10 @@
 import { useMemo, useRef, useState, type PointerEvent } from 'react';
 import type { UsageHistoryPoint } from '@personal-dashboard/shared';
+import { formatLocalDate, formatLocalTimestamp } from './resetTime';
 import { historyGesture, historyRuns, nearestHistoryIndex, type HistoryMetric, type HistorySample } from './usageHistory';
 
 const W = 1000;
 const H = 140;
-const day = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
-const dateTime = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 export type HistorySeries = {
   id: string;
@@ -44,7 +43,7 @@ function HistoryPanel({ line, metric, start, now }: Readonly<{
   const samples = useMemo(() => runs.flat(), [runs]);
   const index = cursor === null ? samples.length - 1 : nearestHistoryIndex(samples, cursor);
   const selected = index < 0 ? null : samples[index];
-  const label = selected === null ? 'No recorded usage samples' : `${dateTime.format(selected.at)} · ${Math.round(selected.percent)}% used`;
+  const label = selected === null ? 'No recorded usage samples' : `${formatLocalTimestamp(selected.at, undefined, undefined, false)} · ${Math.round(selected.percent)}% used`;
 
   function selectAt(event: PointerEvent<HTMLDivElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -63,7 +62,7 @@ function HistoryPanel({ line, metric, start, now }: Readonly<{
         <span style={{ backgroundColor: line.color }} aria-hidden="true" />
         <h3>{line.label}</h3>
         {selected ? <div className="ai-ledger-chart-readout" aria-label={label}>
-          <span className="ai-ledger-reading-date">{cursor === null && <span>Latest · </span>}<time dateTime={new Date(selected.at).toISOString()}>{dateTime.format(selected.at)}</time></span>
+          <span className="ai-ledger-reading-date">{cursor === null && <span>Latest · </span>}<time dateTime={new Date(selected.at).toISOString()}>{formatLocalTimestamp(selected.at, undefined, undefined, false)}</time></span>
           <strong style={{ color: line.color }}>{Math.round(selected.percent)}%</strong>
         </div> : <span className="ai-ledger-note">No samples</span>}
       </header>
@@ -126,7 +125,7 @@ function HistoryPanel({ line, metric, start, now }: Readonly<{
           </svg>
         </div>
         <div className="ai-ledger-x" aria-hidden="true">
-          {[start, start + duration / 2, now].map(at => <span key={at}>{day.format(at)}</span>)}
+          {[start, start + duration / 2, now].map(at => <span key={at}>{formatLocalDate(at)}</span>)}
         </div>
       </div>
       {!samples.length && <p className="ai-ledger-note">No recorded samples in this period.</p>}
