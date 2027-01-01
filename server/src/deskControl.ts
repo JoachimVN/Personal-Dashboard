@@ -5,7 +5,7 @@ import { lastJsonLine, type PcRunner } from './providers/pcControl.js';
 
 const agentResultSchema = z.object({ ok: z.literal(true) });
 const agentStatusSchema = agentResultSchema.extend({
-  sessions: z.array(z.object({ agent: z.string(), phase: z.string() })),
+  sessions: z.array(z.object({ agent: z.string(), phase: z.string(), folder: z.string().nullish() })),
 });
 
 function deskState(phase: string): DeskSessions['codex'] {
@@ -39,9 +39,9 @@ export function createDeskRouter(run: PcRunner | undefined) {
     const status = agentStatusSchema.safeParse(await command(['agent-status']));
     if (!status.success) return null;
     const state: DeskSessions = { codex: 'idle', claude: 'idle' };
-    for (const { agent, phase } of status.data.sessions) {
+    for (const { agent, phase, folder } of status.data.sessions) {
       const tool = deskToolSchema.safeParse(agent);
-      if (tool.success) state[tool.data] = deskState(phase);
+      if (tool.success && folder == null) state[tool.data] = deskState(phase);
     }
     return state;
   }
