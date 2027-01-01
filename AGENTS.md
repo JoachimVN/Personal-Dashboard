@@ -8,7 +8,7 @@ This npm-workspaces monorepo has three packages:
 - `server/` is the Express provider service. Add external-data integrations under `server/src/providers/`, then register them in `providers/index.ts`.
 - `shared/` contains Zod schemas and TypeScript types used by both client and server. Export new schemas through `shared/src/index.ts`.
 
-Runtime configuration belongs in `server/config.json`; secrets belong in the ignored `server/.env` or `server/.tokens/`. Do not commit either. `scripts/install-launchd.sh` configures the macOS background service.
+Runtime configuration belongs in `server/config.json`; secrets belong in the ignored `server/.env` or `server/.tokens/`. Do not commit either. History lives in a shared Postgres database, so `DATABASE_URL` is required. `scripts/install-launchd.sh` sets up the background service on macOS, and `scripts/install-windows.ps1` does it on Windows.
 
 Keep `.codex/config.toml` free of MCP server transport overrides. Configure Railway and other MCP servers once in the user's global Codex config. Codex merges server tables across scopes: a project `url` and global `command` under the same name make every new session fail. Validate configuration with `npm run doctor:codex -- --config-only` before changing Codex configuration; never put MCP credentials in the repository.
 
