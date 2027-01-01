@@ -1,0 +1,9 @@
+[Unit]
+Description=Keep Claude's phone connection to the desktop up while the desktop is on
+[Service]
+ExecStart=/usr/bin/python3 %h/.local/bin/pc-claude-keepalive
+Restart=always
+RestartSec=20
+KillMode=process
+[Install]
+WantedBy=default.target
