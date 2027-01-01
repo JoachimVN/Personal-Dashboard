@@ -51,7 +51,7 @@ function usePalworldConfigured(): boolean {
   const [configured, setConfigured] = useState(palworldConfigured ?? true);
   useEffect(() => {
     const controller = new AbortController();
-    fetch('/api/palworld', { signal: controller.signal, cache: 'no-store' })
+    void fetch('/api/palworld', { signal: controller.signal, cache: 'no-store' })
       .then((response) => response.status !== 404, () => true)
       .then((found) => {
         if (controller.signal.aborted) return;
