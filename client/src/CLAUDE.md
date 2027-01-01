@@ -23,7 +23,7 @@ on different schedules and must not block each other's rendering or share one `e
 
 ## Sections and navigation
 
-The UI is organized into **sections** (AI, GitHub, Personal), each with a condensed `Overview`
+The UI is organized into **sections** (AI, GitHub, Spotify, Health and so on), each with a condensed `Overview`
 block on the landing page and a full `Detail` view. Everything derives from
 `sections/registry.tsx` — adding a section = one `SECTIONS` entry plus its
 Overview/Detail components. Navigation is hash-based (`router.ts`, `#/ai` etc.) so deep

@@ -4,9 +4,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A personal dashboard (weather, calendar, email, GitHub, AI usage, news) that runs locally on the
-user's own machine and is reached from a phone over Tailscale. No database, no multi-user auth —
-secrets live in gitignored `server/.env` / `server/.tokens/`.
+A personal dashboard (weather, calendar, email, GitHub, AI usage, games, health, Spotify and more)
+that runs on the user's own machines and is reached from a phone over Tailscale. History lives in a
+shared Postgres database, so `DATABASE_URL` is required. No multi-user auth — secrets live in
+gitignored `server/.env` / `server/.tokens/`.
 
 npm-workspaces monorepo: `shared/` (zod schemas + types) ← `server/` (Express) and `client/` (React SPA).
 
@@ -14,7 +15,7 @@ npm-workspaces monorepo: `shared/` (zod schemas + types) ← `server/` (Express)
 
 ### The provider/scheduler/envelope pattern (the core abstraction)
 
-Every data source (weather, calendar, Gmail, GitHub, AI usage, news, system) is a **`Provider`**
+Every data source is a **`Provider`**
 (`server/src/scheduler.ts`): an object with `id`, a zod `schema`, `refreshMs`, `timeoutMs`,
 `isConfigured()`, and `fetch(signal)`. Providers are constructed in `server/src/providers/index.ts`
 from `ServerEnv` (secrets/credentials, `server/src/env.ts`) and `AppConfig` (non-secret settings from
