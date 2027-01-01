@@ -9,10 +9,10 @@ const TREKANT = '00000000000000000000000000000001';
 const OTHER = '00000000000000000000000000000002';
 const worlds = [{ id: TREKANT, name: 'trekant' }, { id: OTHER, name: '1.0' }];
 
-async function withRouter(run: PcRunner | undefined, check: (url: string) => Promise<void>) {
+async function withRouter(run: PcRunner | undefined, check: (url: string) => Promise<void>, catalogue?: URL) {
   const app = express();
   app.use(express.json());
-  app.use('/api/palworld', createPalworldRouter(run));
+  app.use('/api/palworld', createPalworldRouter(run, catalogue));
   const server = app.listen(0, '127.0.0.1');
   try {
     await once(server, 'listening');
@@ -175,5 +175,16 @@ describe('Palworld co-op hosting', () => {
     await withRouter(run, async (url) => {
       expect(await (await fetch(url)).json()).toEqual({ worlds: [], job: { phase: 'idle' }, canHost: false });
     });
+  });
+
+  it('tells an install without Palworld control apart from a host PC that is unreachable', async () => {
+    const missing = new URL('./no-such-palworld-worlds.json', import.meta.url);
+    await withRouter(undefined, async (url) => {
+      const response = await fetch(url);
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({ error: 'palworld-not-configured' });
+    }, missing);
+    const unreachable = vi.fn<PcRunner>().mockResolvedValue({ code: 1, stdout: '' });
+    await withRouter(unreachable, async (url) => expect((await fetch(url)).status).toBe(503), missing);
   });
 });

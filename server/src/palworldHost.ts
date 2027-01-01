@@ -41,6 +41,8 @@ export function createPalworldRouter(run: PcRunner | undefined, catalogue?: stri
       const worlds = catalogue ? palworldWorldsSchema.parse(JSON.parse(await readFile(catalogue, 'utf8'))) : [];
       res.json({ worlds, job: { phase: 'idle' }, canHost: false });
     } catch {
+      // No controller and no saved worlds: this install has nothing to show, so the card hides itself.
+      if (!run) return res.status(404).json({ error: 'palworld-not-configured' });
       res.status(503).json({ error: 'palworld-unavailable' });
     }
   });

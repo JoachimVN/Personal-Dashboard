@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type {
   AiNewsData,
   CalendarData,
@@ -43,6 +43,26 @@ const ITEMS: ArrangeableItem[] = [
   { id: 'palworld', label: 'Palworld', render: () => <PalworldHostWidget /> },
 ];
 
+let palworldConfigured: boolean | undefined;
+
+/** False once the server answers 404: this install has no Palworld control. Starts true because
+ *  ArrangeableWidgetGrid takes its order from the first render and would never add a late card. */
+function usePalworldConfigured(): boolean {
+  const [configured, setConfigured] = useState(palworldConfigured ?? true);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/palworld', { signal: controller.signal, cache: 'no-store' })
+      .then((response) => response.status !== 404, () => true)
+      .then((found) => {
+        if (controller.signal.aborted) return;
+        palworldConfigured = found;
+        setConfigured(found);
+      });
+    return () => controller.abort();
+  }, []);
+  return configured;
+}
+
 /** Excludes items the user turned off in config.json, so ArrangeableWidgetGrid never lays out an empty cell for them. */
 function useEnabledItems(): ArrangeableItem[] {
   const calendar = useWidget<CalendarData>('calendar');
@@ -54,6 +74,7 @@ function useEnabledItems(): ArrangeableItem[] {
   const transit = useWidget<TransitData>('transit');
   const power = useWidget<PowerData>('power');
   const pcControl = useWidget<PcControlData>('pc-control');
+  const palworld = usePalworldConfigured();
   const envelopeById: Record<string, WidgetEnvelope<unknown> | null> = {
     calendar: calendar.envelope,
     gmail: gmail.envelope,
@@ -65,7 +86,9 @@ function useEnabledItems(): ArrangeableItem[] {
     power: power.envelope,
     'pc-control': pcControl.envelope,
   };
-  return ITEMS.filter((item) => !isWidgetDisabled(envelopeById[item.id] ?? null));
+  return ITEMS.filter((item) => (
+    item.id === 'palworld' ? palworld : !isWidgetDisabled(envelopeById[item.id] ?? null)
+  ));
 }
 
 function PersonalSignals() {
