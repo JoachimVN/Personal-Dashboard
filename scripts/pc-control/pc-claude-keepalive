@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Keeps Claude's phone connection to the desktop up whenever the desktop is on.
+
+Runs on the Pi as the user service pc-claude-keepalive. When the desktop is online and the
+dashboard's "Claude Code" session (repos root) isn't running, it starts it with `pc-agent`, the
+same as pressing Start. Pressing Stop on the dashboard is respected until the desktop restarts.
+It never wakes the desktop. Log: ~/.local/state/pc-claude-keepalive/events.log
+"""
+import json, pathlib, subprocess, sys, time
+
+BIN = pathlib.Path.home() / '.local/bin'
+LOG = pathlib.Path.home() / '.local/state/pc-claude-keepalive/events.log'
+NIGHT = pathlib.Path.home() / '.local/state/codex-night-wake/state.json'
+EVERY, SETTLE, BACKOFF_MAX = 10, 10, 900
+
+
+def log(msg):
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    with LOG.open('a') as f:
+        f.write(time.strftime('%F %T ') + msg + '\n')
+
+
+def call(*args):
+    try:
+        r = subprocess.run([str(BIN / args[0]), *args[1:]], capture_output=True, text=True, timeout=60)
+        return json.loads(r.stdout)
+    except (subprocess.TimeoutExpired, ValueError, OSError):
+        return {}
+
+
+def shutting_down():
+    """The night loop has asked for a shutdown: don't start anything now."""
+    try:
+        return bool(json.loads(NIGHT.read_text()).get('armed'))
+    except (OSError, ValueError):
+        return False
+
+
+def decide(s, online, phase, now):
+    """Pure step: (new state, start a session?). phase is None when there never was one."""
+    d = dict(s)
+    if not online:
+        # A restart clears an earlier Stop.
+        return {'since': None, 'offline': True, 'fails': 0, 'next': 0}, False
+    if d.get('since') is None:
+        d['since'] = now
+    if phase in ('waking', 'starting', 'running'):
+        d['offline'] = False
+        if d.get('started') and now - d['started'] > 300:
+            d.update(fails=0, next=0)
+        return d, False
+    if phase == 'stopped' and not d.get('offline'):
+        return d, False
+    if now - d['since'] < SETTLE or now < d.get('next', 0):
+        return d, False
+    d['fails'] = d.get('fails', 0) + 1
+    d.update(started=now, offline=False, next=now + min(BACKOFF_MAX, 60 * 2 ** (d['fails'] - 1)))
+    return d, True
+
+
+def self_test():
+    s, go = decide({}, True, 'ended', 100); assert not go
+    s, go = decide(s, True, 'ended', 150); assert go
+    s, go = decide(s, True, 'ended', 180); assert not go          # waits before retrying
+    s, go = decide(s, True, 'ended', 215); assert go and s['fails'] == 2
+    s, go = decide(s, True, 'running', 600); assert not go and s['fails'] == 0
+    s, go = decide(s, True, 'stopped', 900); assert not go        # Stop pressed
+    s, go = decide(s, False, 'stopped', 1000); assert not go
+    s, go = decide(s, True, 'stopped', 1100); assert not go
+    s, go = decide(s, True, 'stopped', 1150); assert go           # after a restart
+    print('PASS')
+
+
+def main():
+    if 'self-test' in sys.argv:
+        return self_test()
+    log('started')
+    s = {}
+    while True:
+        online = call('pc', 'status').get('state') == 'online'
+        phase = None
+        if online:
+            st = call('pc-agent', 'status')
+            if not st.get('ok'):
+                time.sleep(EVERY)
+                continue
+            phase = next((x['phase'] for x in st['sessions'] if x['agent'] == 'claude' and x['folder'] is None), None)
+        new, go = decide(s, online, phase, time.time())
+        if go and shutting_down():
+            # Keep the old state, so the start happens as soon as the flag clears.
+            time.sleep(EVERY)
+            continue
+        s = new
+        if go:
+            r = call('pc-agent', 'start', 'claude')
+            log(f"was {phase}, started: {r.get('ok') is True}")
+        time.sleep(EVERY)
+
+
+main()
