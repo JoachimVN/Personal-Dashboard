@@ -329,6 +329,13 @@ function Open-PalworldWorld($Game, [string]$WorldName, [string]$WorldId, [switch
     Wait-PalworldMenu $Game $ocr 'world' $WorldName
     Wait-PalworldMenu $Game $ocr 'start-world' $WorldName
   }
+  Read-PalworldInviteCode $Game $WorldId $ocr
+}
+
+function Read-PalworldInviteCode($Game, [string]$WorldId, $Ocr = $null) {
+  # For a world the player opened, begin with the active world check. Never go through the picker.
+  if (!$Ocr) { $Ocr = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globalization.Language]::new('en-US')) }
+  if (!$Ocr) { throw 'worker-error' }
   $frame = Wait-PalworldOptions $Game $ocr $WorldId ([DateTimeOffset]::UtcNow.AddMinutes(2))
   $deadline = [DateTimeOffset]::UtcNow.AddSeconds(20)
   $inviteRevealed = $false

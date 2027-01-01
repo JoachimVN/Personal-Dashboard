@@ -24,4 +24,13 @@ Assert-World (Select-PalworldLoadedWorld $started $now @($stale)) $null 'A world
 
 $switched = Save 'B' '2026-12-17T09:48:40Z'
 Assert-World (Select-PalworldLoadedWorld $started $now @($trekant, $switched)) 'B' 'After switching worlds, the latest write wins.'
+$future = Save 'C' '2026-12-17T09:49:10Z'
+Assert-World (Select-PalworldLoadedWorld $started $now @($trekant, $future)) 'A' 'A future file timestamp is ignored.'
+
+$job = @{ worldId = 'A'; readyAt = '2026-12-17T09:47:50Z'; sessionId = 3 }
+Assert-World (Test-PalworldReadyJob $job 'A' @{ id = 3 } $now) $true 'A code is valid for its observed session.'
+Assert-World (Test-PalworldReadyJob $job 'A' @{ id = 4 } $now) $false 'Reopening that world does not reuse its old code.'
+Assert-World (Test-PalworldReadyJob $job 'A' $null $now) $false 'A recent save alone cannot verify the session that owned a code.'
+Assert-World (Test-PalworldReadyJob $job '' $null $now) $false 'A closed tracked session does not expose its code.'
+Assert-World (Test-PalworldReadyJob $job 'B' $null $now) $false 'Switching worlds does not expose the old code.'
 'windows-world tests passed'

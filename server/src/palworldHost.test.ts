@@ -23,11 +23,11 @@ async function withRouter(run: PcRunner | undefined, check: (url: string) => Pro
   }
 }
 
-function host(url: string, worldId: string) {
+function host(url: string, worldId: string, confirm = 'host') {
   return fetch(`${url}/host`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ confirm: 'host', worldId }),
+    body: JSON.stringify({ confirm, worldId }),
   });
 }
 
@@ -122,7 +122,7 @@ describe('Palworld co-op hosting', () => {
     await withRouter(run, async (url) => {
       expect((await host(url, TREKANT)).status).toBe(202);
     });
-    expect(run.mock.calls).toEqual([[['status']], [['host', TREKANT]]]);
+    expect(run.mock.calls).toEqual([[['status']], [['invite', TREKANT]]]);
   });
 
   it('hosts from the title screen when the game is open without a world', async () => {
@@ -134,5 +134,46 @@ describe('Palworld co-op hosting', () => {
       expect((await host(url, OTHER)).status).toBe(202);
     });
     expect(run.mock.calls).toEqual([[['status']], [['host', OTHER]]]);
+  });
+
+  it('never opens a world after an invite-only request loses its running world', async () => {
+    const run = vi.fn<PcRunner>().mockResolvedValue({ code: 0, stdout: JSON.stringify({ worlds, job: { phase: 'idle' } }) });
+    await withRouter(run, async (url) => expect((await host(url, TREKANT, 'invite')).status).toBe(409));
+    expect(run.mock.calls).toEqual([[['status']]]);
+  });
+
+  it('can read an invite for the observed world before it is in the hosting catalogue', async () => {
+    const run = vi.fn<PcRunner>().mockImplementation(async ([verb]) => ({
+      code: 0,
+      stdout: JSON.stringify({
+        worlds: [], job: { phase: verb === 'status' ? 'in-game' : 'starting', worldId: TREKANT },
+      }),
+    }));
+    await withRouter(run, async (url) => {
+      expect((await host(url, OTHER, 'invite')).status).toBe(409);
+      expect((await host(url, TREKANT, 'invite')).status).toBe(202);
+      expect((await host(url, TREKANT)).status).toBe(404);
+    });
+    expect(run.mock.calls).toEqual([[['status']], [['status']], [['invite', TREKANT]], [['status']]]);
+  });
+
+  it('shares a validated live roster and invite when the host controls are disabled', async () => {
+    const session = { id: 1, started_at: 1000, ended_at: null, saved_at: 1030,
+      players: [{ id: OTHER, name: 'Guest', joined_at: 1030 }], events: [] };
+    const job = { phase: 'ready', worldId: TREKANT, code: 'DEMO12', canStop: false, session };
+    const state = { worlds, job, canHost: false };
+    const run = vi.fn<PcRunner>().mockResolvedValue({ code: 0, stdout: JSON.stringify(state) });
+    await withRouter(run, async (url) => {
+      expect(await (await fetch(url)).json()).toEqual(state);
+      expect((await host(url, OTHER)).status).toBe(404);
+    });
+  });
+
+  it('rejects malformed roster data from the host PC', async () => {
+    const job = { phase: 'ready', worldId: TREKANT, code: 'DEMO12', session: { id: 'unexpected' } };
+    const run = vi.fn<PcRunner>().mockResolvedValue({ code: 0, stdout: JSON.stringify({ worlds, job }) });
+    await withRouter(run, async (url) => {
+      expect(await (await fetch(url)).json()).toEqual({ worlds: [], job: { phase: 'idle' }, canHost: false });
+    });
   });
 });
