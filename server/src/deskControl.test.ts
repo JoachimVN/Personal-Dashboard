@@ -48,6 +48,22 @@ describe('desktop AI sessions', () => {
     ]);
   });
 
+  it('reports the root session that the workspace controls even when a folder session also exists', async () => {
+    const run = vi.fn<PcRunner>().mockResolvedValue({
+      code: 0,
+      stdout: JSON.stringify({
+        ok: true,
+        sessions: [
+          { agent: 'claude', phase: 'running', folder: null },
+          { agent: 'claude', phase: 'ended', folder: 'ExampleRepo' },
+        ],
+      }),
+    });
+    await withRouter(run, async (url) => {
+      expect(await (await fetch(url)).json()).toEqual({ codex: 'idle', claude: 'open' });
+    });
+  });
+
   it('rejects a mismatched confirmation, form post, or unknown tool before calling the Pi', async () => {
     const run = vi.fn<PcRunner>();
     await withRouter(run, async (url) => {
